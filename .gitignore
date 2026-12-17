@@ -1,0 +1,6 @@
+# User-specific configuration, local cache, exported reports, compiled exe, and legacy backup
+apps.json
+site_cache.json
+report_*.csv
+ElAmigosChecker.exe
+Checker.cmd

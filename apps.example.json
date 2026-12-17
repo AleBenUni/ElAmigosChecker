@@ -1,0 +1,19 @@
+{
+  "language": "auto",
+  "siteUrl": "https://elamigos.site/",
+  "installPaths": [],
+  "installerPaths": [],
+  "ignoreFolders": [
+    "$RECYCLE.BIN",
+    "System Volume Information",
+    "Program Files",
+    "Steam Controller Configs",
+    "Steamworks Shared",
+    "WindowsApps",
+    "WpSystem",
+    "XboxGames"
+  ],
+  "aliases": {},
+  "customApps": [],
+  "manualVersionsByPc": {}
+}

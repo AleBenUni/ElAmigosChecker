@@ -1,0 +1,662 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace ElAmigosChecker
+{
+    public static class Scanner
+    {
+        private static readonly Regex RxRegMulti = new Regex(@"\s+MULTi\d+.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxRegEl = new Regex(@"\s*-\s*ElAmigos.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxRegVer = new Regex(@"\s+versione\s+.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        public static Dictionary<string, RegistryEntryInfo> ReadRegistryMap(List<string> activeInstallRoots)
+        {
+            var map = new Dictionary<string, RegistryEntryInfo>(StringComparer.OrdinalIgnoreCase);
+            List<string> prefixes = activeInstallRoots
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.TrimEnd('\\').ToLowerInvariant() + "\\")
+                .ToList();
+            if (prefixes.Count == 0) return map;
+
+            ScanHive(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", false, false, prefixes, map);
+            ScanHive(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", false, true, prefixes, map);
+            ScanHive(RegistryHive.CurrentUser, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", true, false, prefixes, map);
+            return map;
+        }
+
+        private static void ScanHive(RegistryHive hive, RegistryView view, string baseSub, bool isHkcu, bool isWow, List<string> prefixes, Dictionary<string, RegistryEntryInfo> map)
+        {
+            try
+            {
+                using (RegistryKey root = RegistryKey.OpenBaseKey(hive, view))
+                using (RegistryKey uninst = root.OpenSubKey(baseSub, false))
+                {
+                    if (uninst == null) return;
+                    foreach (string sub in uninst.GetSubKeyNames())
+                    {
+                        try
+                        {
+                            using (RegistryKey k = uninst.OpenSubKey(sub, false))
+                            {
+                                if (k == null) continue;
+                                string loc = (k.GetValue("InstallLocation") as string) ?? "";
+                                if (string.IsNullOrWhiteSpace(loc)) continue;
+                                string norm = loc.TrimEnd('\\').ToLowerInvariant();
+                                string normSlash = norm + "\\";
+                                bool matched = false;
+                                foreach (string px in prefixes)
+                                {
+                                    if (normSlash.StartsWith(px, StringComparison.OrdinalIgnoreCase)) { matched = true; break; }
+                                }
+                                if (!matched) continue;
+
+                                RegistryEntryInfo info = new RegistryEntryInfo();
+                                info.IsHkcu = isHkcu;
+                                info.IsWow6432 = isWow;
+                                info.SubKey = baseSub + "\\" + sub;
+                                info.DisplayName = ((k.GetValue("DisplayName") as string) ?? "").Trim();
+                                info.DisplayVersion = ((k.GetValue("DisplayVersion") as string) ?? "").Trim();
+                                map[norm] = info;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public static string GetInstalledVersion(string folderPath, Dictionary<string, RegistryEntryInfo> regMap, string manualVer)
+        {
+            if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath)) return "";
+            try
+            {
+                DirectoryInfo di = new DirectoryInfo(folderPath);
+                FileInfo[] xxh = di.GetFiles("*.xxh128");
+                if (xxh.Length > 0)
+                {
+                    Array.Sort(xxh, (a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
+                    List<string> vers = new List<string>(xxh.Length);
+                    foreach (FileInfo f in xxh)
+                    {
+                        string stem = Path.GetFileNameWithoutExtension(f.Name) ?? "";
+                        vers.Add(stem.TrimStart('v', 'V'));
+                    }
+                    string best = VersionEngine.MaxVersion(vers, true);
+                    if (!string.IsNullOrEmpty(best)) return best;
+                }
+            }
+            catch { }
+
+            string key = folderPath.TrimEnd('\\').ToLowerInvariant();
+            RegistryEntryInfo reg;
+            if (regMap.TryGetValue(key, out reg) && !string.IsNullOrEmpty(reg.DisplayVersion))
+                return reg.DisplayVersion;
+
+            return string.IsNullOrWhiteSpace(manualVer) ? "" : manualVer.Trim();
+        }
+
+        public static string GetInstallerVersion(string itemPath)
+        {
+            if (string.IsNullOrWhiteSpace(itemPath)) return "";
+            List<string> baseCands = new List<string>();
+            List<KeyValuePair<DateTime, string>> updateCands = new List<KeyValuePair<DateTime, string>>();
+
+            if (Directory.Exists(itemPath))
+            {
+                DirectoryInfo di = new DirectoryInfo(itemPath);
+                string vf = VersionEngine.ExtractVersionFromName(di.Name);
+                if (!string.IsNullOrEmpty(vf)) baseCands.Add(vf);
+
+                try
+                {
+                    List<KeyValuePair<DateTime, string>> baseTimed = new List<KeyValuePair<DateTime, string>>();
+                    foreach (FileSystemInfo fsi in di.GetFileSystemInfos())
+                    {
+                        bool isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
+                        if (!isDir)
+                        {
+                            string ext = (fsi.Extension ?? "").ToLowerInvariant();
+                            if (ext != ".exe" && ext != ".iso" && ext != ".zip" && ext != ".rar" && ext != ".7z" && ext != ".msi")
+                                continue;
+                        }
+                        string vc = VersionEngine.ExtractVersionFromName(fsi.Name);
+                        if (string.IsNullOrEmpty(vc)) continue;
+                        if (fsi.Name.IndexOf("update", StringComparison.OrdinalIgnoreCase) >= 0)
+                            updateCands.Add(new KeyValuePair<DateTime, string>(fsi.LastWriteTimeUtc, vc));
+                        else
+                            baseTimed.Add(new KeyValuePair<DateTime, string>(fsi.LastWriteTimeUtc, vc));
+                    }
+                    baseTimed.Sort((a, b) => a.Key.CompareTo(b.Key));
+                    foreach (var kv in baseTimed) baseCands.Add(kv.Value);
+                }
+                catch { }
+            }
+            else if (File.Exists(itemPath))
+            {
+                string vf = VersionEngine.ExtractVersionFromName(Path.GetFileName(itemPath));
+                if (!string.IsNullOrEmpty(vf)) baseCands.Add(vf);
+            }
+
+            updateCands.Sort((a, b) => a.Key.CompareTo(b.Key));
+            List<string> ordered = new List<string>(baseCands);
+            foreach (var kv in updateCands) ordered.Add(kv.Value);
+            return VersionEngine.MaxVersion(ordered, true);
+        }
+
+        public static CatalogEntry ResolveSiteEntry(
+            string siteKey,
+            string displayName,
+            string regDisplayName,
+            Dictionary<string, CatalogEntry> siteMap,
+            Dictionary<string, CatalogEntry> slugMap,
+            List<CatalogEntry> catalog)
+        {
+            CatalogEntry found;
+            if (!string.IsNullOrEmpty(siteKey))
+            {
+                if (siteMap.TryGetValue(siteKey, out found)) return found;
+                if (slugMap.TryGetValue(siteKey, out found)) return found;
+            }
+
+            if (!string.IsNullOrWhiteSpace(regDisplayName))
+            {
+                string c = RxRegMulti.Replace(regDisplayName, "");
+                c = RxRegEl.Replace(c, "");
+                c = RxRegVer.Replace(c, "");
+                c = VersionEngine.StripEditionName(c);
+                string rk = VersionEngine.NormalizeKey(c);
+                if (!string.IsNullOrEmpty(rk))
+                {
+                    if (siteMap.TryGetValue(rk, out found)) return found;
+                    if (slugMap.TryGetValue(rk, out found)) return found;
+                }
+            }
+
+            List<string> qTokens = Tokenize(displayName);
+            if (qTokens.Count >= 2)
+            {
+                string firstTok = qTokens[0];
+                CatalogEntry best = null;
+                double bestScore = 0.0;
+                foreach (CatalogEntry entry in catalog)
+                {
+                    if (entry.Title.IndexOf(firstTok, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    List<string> cTokens = Tokenize(entry.Title);
+                    if (cTokens.Count == 0) continue;
+                    int common = 0;
+                    foreach (string qt in qTokens)
+                        if (cTokens.Contains(qt)) common++;
+                    if (common == qTokens.Count)
+                    {
+                        double score = (double)common / (double)cTokens.Count;
+                        if (score >= 0.75 && score > bestScore)
+                        {
+                            bestScore = score;
+                            best = entry;
+                        }
+                    }
+                }
+                if (best != null) return best;
+            }
+            return null;
+        }
+
+        private static List<string> Tokenize(string s)
+        {
+            List<string> res = new List<string>();
+            if (string.IsNullOrWhiteSpace(s)) return res;
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            StringBuilder cur = new StringBuilder();
+            string low = s.ToLowerInvariant();
+            for (int i = 0; i <= low.Length; i++)
+            {
+                char ch = i < low.Length ? low[i] : ' ';
+                if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
+                {
+                    cur.Append(ch);
+                }
+                else if (cur.Length > 0)
+                {
+                    string tok = cur.ToString();
+                    cur.Clear();
+                    if (tok.Length >= 2 && seen.Add(tok)) res.Add(tok);
+                }
+            }
+            return res;
+        }
+
+        private class InstallerAgg
+        {
+            public string Name;
+            public string BestPath;
+            public string BestVer;
+            public string RawFolder;
+            public int Count;
+        }
+
+        private class GameBucket
+        {
+            public string Key;
+            public string Name;
+            public string SiteKey;
+            public List<InstallCopyView> Copies = new List<InstallCopyView>();
+            public string InstallerPath = "";
+            public string InstallerVer = "";
+            public int InstallerCount = 0;
+            public string RawFolderI = "";
+            public bool IsCustom = false;
+        }
+
+        public static ScanOutput RunScan(string appDir, AppConfig cfg, string lang, bool cacheOnly, bool forceFull)
+        {
+            string pc = AppConfig.PcName();
+            var T = I18n.Get(lang);
+            HashSet<string> ignore = new HashSet<string>(cfg.ignoreFolders, StringComparer.OrdinalIgnoreCase);
+            List<string> warnings = new List<string>();
+
+            List<string> activeInst = cfg.installPaths.Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p)).ToList();
+            List<string> activeSetup = cfg.installerPaths.Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p)).ToList();
+
+            if (cfg.installPaths.Count > 0 && activeInst.Count == 0) warnings.Add(T["WarnNoInstall"]);
+            if (cfg.installerPaths.Count > 0 && activeSetup.Count == 0) warnings.Add(T["WarnNoInstaller"]);
+
+            var regMap = ReadRegistryMap(activeInst);
+            CatalogFetchResult catRes = cacheOnly
+                ? CatalogService.LoadCacheOnly(appDir)
+                : CatalogService.FetchWithEtag(appDir, cfg.siteUrl, forceFull);
+            if (!string.IsNullOrEmpty(catRes.Warning)) warnings.Add(catRes.Warning);
+
+            var siteMap = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
+            var slugMap = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (CatalogEntry ce in catRes.Items)
+            {
+                CatalogEntry cur;
+                if (!string.IsNullOrEmpty(ce.Key))
+                {
+                    if (!siteMap.TryGetValue(ce.Key, out cur) || VersionEngine.Compare(ce.Version, cur.Version) > 0)
+                        siteMap[ce.Key] = ce;
+                }
+                if (!string.IsNullOrEmpty(ce.SlugKey))
+                {
+                    if (!slugMap.TryGetValue(ce.SlugKey, out cur) || VersionEngine.Compare(ce.Version, cur.Version) > 0)
+                        slugMap[ce.SlugKey] = ce;
+                }
+            }
+
+            // 1. Scan installers across all active installerPaths
+            var installersByKey = new Dictionary<string, InstallerAgg>(StringComparer.OrdinalIgnoreCase);
+            foreach (string root in activeSetup)
+            {
+                try
+                {
+                    DirectoryInfo di = new DirectoryInfo(root);
+                    foreach (FileSystemInfo fsi in di.GetFileSystemInfos())
+                    {
+                        if (ignore.Contains(fsi.Name)) continue;
+                        bool isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
+                        string baseName = isDir ? fsi.Name : (Path.GetFileNameWithoutExtension(fsi.Name) ?? fsi.Name);
+                        string stripped = VersionEngine.StripTrailingFolderVersion(baseName);
+                        string disp = cfg.LookupAlias(fsi.Name, stripped) ?? stripped;
+                        string k = VersionEngine.NormalizeKey(disp);
+                        if (string.IsNullOrEmpty(k)) continue;
+                        string ver = GetInstallerVersion(fsi.FullName);
+
+                        InstallerAgg agg;
+                        if (!installersByKey.TryGetValue(k, out agg))
+                        {
+                            installersByKey[k] = new InstallerAgg {
+                                Name = disp, BestPath = fsi.FullName, BestVer = ver, RawFolder = fsi.Name, Count = 1
+                            };
+                        }
+                        else
+                        {
+                            agg.Count++;
+                            if (!string.IsNullOrEmpty(ver) && (string.IsNullOrEmpty(agg.BestVer) || VersionEngine.Compare(ver, agg.BestVer) > 0))
+                            {
+                                agg.BestVer = ver;
+                                agg.BestPath = fsi.FullName;
+                                agg.RawFolder = fsi.Name;
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            // 2. Scan installed apps across all active installPaths -> group copies into 1 row per game!
+            var buckets = new Dictionary<string, GameBucket>(StringComparer.OrdinalIgnoreCase);
+            foreach (string root in activeInst)
+            {
+                try
+                {
+                    DirectoryInfo di = new DirectoryInfo(root);
+                    foreach (DirectoryInfo sub in di.GetDirectories())
+                    {
+                        if (ignore.Contains(sub.Name)) continue;
+                        string stripped = VersionEngine.StripTrailingFolderVersion(sub.Name);
+                        string disp = cfg.LookupAlias(sub.Name, stripped) ?? sub.Name;
+                        string k = VersionEngine.NormalizeKey(disp);
+                        if (string.IsNullOrEmpty(k)) continue;
+
+                        string manualKey = sub.FullName.TrimEnd('\\').ToLowerInvariant();
+                        string manualVer = cfg.GetManualVersion(pc, manualKey, k);
+                        string ver = GetInstalledVersion(sub.FullName, regMap, manualVer);
+                        RegistryEntryInfo reg;
+                        regMap.TryGetValue(manualKey, out reg);
+
+                        InstallCopyView copy = BuildCopyView(disp, sub.FullName, manualKey, sub.Name, ver, reg);
+
+                        GameBucket b;
+                        if (!buckets.TryGetValue(k, out b))
+                        {
+                            b = new GameBucket { Key = k, Name = disp, SiteKey = k };
+                            buckets[k] = b;
+                        }
+                        b.Copies.Add(copy);
+                    }
+                }
+                catch { }
+            }
+
+            foreach (var kv in installersByKey)
+            {
+                GameBucket b;
+                if (!buckets.TryGetValue(kv.Key, out b))
+                {
+                    b = new GameBucket { Key = kv.Key, Name = kv.Value.Name, SiteKey = kv.Key };
+                    buckets[kv.Key] = b;
+                }
+                b.InstallerPath = kv.Value.BestPath;
+                b.InstallerVer = kv.Value.BestVer;
+                b.InstallerCount = kv.Value.Count;
+                b.RawFolderI = kv.Value.RawFolder;
+            }
+
+            foreach (CustomApp ca in cfg.customApps)
+            {
+                if (string.IsNullOrWhiteSpace(ca.name)) continue;
+                string k = VersionEngine.NormalizeKey(ca.name);
+                string sk = string.IsNullOrWhiteSpace(ca.siteQuery) ? k : VersionEngine.NormalizeKey(ca.siteQuery);
+                GameBucket b = new GameBucket { Key = k, Name = ca.name.Trim(), SiteKey = sk, IsCustom = true };
+                if (!string.IsNullOrWhiteSpace(ca.gPath) && Directory.Exists(ca.gPath))
+                {
+                    string mk = ca.gPath.TrimEnd('\\').ToLowerInvariant();
+                    string mv = cfg.GetManualVersion(pc, mk, k);
+                    string ver = GetInstalledVersion(ca.gPath, regMap, mv);
+                    RegistryEntryInfo reg;
+                    regMap.TryGetValue(mk, out reg);
+                    b.Copies.Add(BuildCopyView(b.Name, ca.gPath, mk, "", ver, reg));
+                }
+                if (!string.IsNullOrWhiteSpace(ca.iPath))
+                {
+                    b.InstallerPath = ca.iPath;
+                    b.InstallerVer = GetInstallerVersion(ca.iPath);
+                    b.InstallerCount = 1;
+                }
+                buckets[k] = b;
+            }
+
+            List<GameRow> rows = new List<GameRow>(buckets.Count);
+            foreach (GameBucket b in buckets.Values)
+            {
+                string regName = "";
+                foreach (var c in b.Copies)
+                    if (c.Reg != null && !string.IsNullOrEmpty(c.Reg.DisplayName)) { regName = c.Reg.DisplayName; break; }
+
+                CatalogEntry site = ResolveSiteEntry(b.SiteKey, b.Name, regName, siteMap, slugMap, catRes.Items);
+                string oVer = site != null ? site.Version : "";
+                bool isHyp = site != null && site.IsHypervisor;
+                string url = site != null ? site.Url : "";
+                string onlineDisp = (!string.IsNullOrEmpty(oVer) && isHyp) ? (oVer + " [Hypervisor]")
+                    : (!string.IsNullOrEmpty(oVer) ? oVer : (isHyp ? "[Hypervisor]" : "-"));
+
+                bool hasG = b.Copies.Count > 0;
+                bool hasI = !string.IsNullOrEmpty(b.InstallerPath) && (Directory.Exists(b.InstallerPath) || File.Exists(b.InstallerPath));
+
+                List<string> copyVers = b.Copies.Where(c => !string.IsNullOrEmpty(c.Version)).Select(c => c.Version).ToList();
+                string maxG = VersionEngine.MaxVersion(copyVers, true);
+                string minG = "";
+                foreach (string cv in copyVers)
+                    if (minG.Length == 0 || VersionEngine.Compare(cv, minG) < 0) minG = cv;
+
+                string instDisp = copyVers.Count == 0 ? "-"
+                    : (!string.IsNullOrEmpty(minG) && minG != maxG ? (minG + " / " + maxG) : maxG);
+
+                bool regMis = b.Copies.Any(c => c.IsRegMismatch);
+                string regDisp = "-";
+                foreach (var c in b.Copies)
+                    if (c.Reg != null && !string.IsNullOrEmpty(c.Reg.DisplayVersion)) { regDisp = c.Reg.DisplayVersion; break; }
+
+                string effG = !string.IsNullOrEmpty(minG) ? minG : maxG;
+
+                StatusCode code;
+                int prio;
+                if (site == null)
+                {
+                    code = (catRes.Source == CatalogSource.Offline) ? StatusCode.OfflineLocal : StatusCode.NotOnSite;
+                    prio = 4;
+                }
+                else if (string.IsNullOrEmpty(oVer))
+                {
+                    code = StatusCode.NoVersionTag;
+                    prio = 4;
+                }
+                else if (hasG)
+                {
+                    if (string.IsNullOrEmpty(effG))
+                    {
+                        code = StatusCode.UnknownInstalled;
+                        prio = 1;
+                    }
+                    else if (VersionEngine.IsIncompatibleFormat(effG, oVer))
+                    {
+                        code = StatusCode.FormatMismatch;
+                        prio = 1;
+                    }
+                    else if (VersionEngine.Compare(effG, oVer) >= 0)
+                    {
+                        if (hasI && !string.IsNullOrEmpty(b.InstallerVer) && !VersionEngine.IsIncompatibleFormat(b.InstallerVer, oVer) && VersionEngine.Compare(b.InstallerVer, oVer) < 0)
+                            code = StatusCode.UpToDateOldInst;
+                        else
+                            code = hasI ? StatusCode.UpToDate : StatusCode.UpToDateInstallOnly;
+                        prio = 3;
+                    }
+                    else if (hasI && !string.IsNullOrEmpty(b.InstallerVer) && !VersionEngine.IsIncompatibleFormat(b.InstallerVer, oVer) && VersionEngine.Compare(b.InstallerVer, oVer) >= 0)
+                    {
+                        code = StatusCode.InstallReady;
+                        prio = 1;
+                    }
+                    else
+                    {
+                        code = hasI ? StatusCode.Download : StatusCode.DownloadInstallOnly;
+                        prio = 0;
+                    }
+                }
+                else if (hasI)
+                {
+                    if (!string.IsNullOrEmpty(b.InstallerVer) && VersionEngine.IsIncompatibleFormat(b.InstallerVer, oVer))
+                    {
+                        code = StatusCode.FormatMismatch;
+                        prio = 1;
+                    }
+                    else if (!string.IsNullOrEmpty(b.InstallerVer) && VersionEngine.Compare(b.InstallerVer, oVer) >= 0)
+                    {
+                        code = StatusCode.ReadyNotInstalled;
+                        prio = 2;
+                    }
+                    else
+                    {
+                        code = StatusCode.DownloadNotInstalled;
+                        prio = 0;
+                    }
+                }
+                else
+                {
+                    code = StatusCode.DownloadTracked;
+                    prio = 0;
+                }
+
+                string bg = "#282938", fg = "#9399B2";
+                switch (code)
+                {
+                    case StatusCode.Download:
+                    case StatusCode.DownloadInstallOnly:
+                    case StatusCode.DownloadNotInstalled:
+                    case StatusCode.DownloadTracked:
+                        bg = "#3B1F2B"; fg = "#F38BA8"; break;
+                    case StatusCode.InstallReady:
+                    case StatusCode.ReadyNotInstalled:
+                        bg = "#38301E"; fg = "#F9E2AF"; break;
+                    case StatusCode.UpToDateOldInst:
+                        bg = "#1C3434"; fg = "#94E2D5"; break;
+                    case StatusCode.UpToDate:
+                    case StatusCode.UpToDateInstallOnly:
+                        bg = "#1E3528"; fg = "#A6E3A1"; break;
+                    case StatusCode.FormatMismatch:
+                        bg = "#1B323D"; fg = "#89DCEB"; break;
+                    case StatusCode.UnknownInstalled:
+                        bg = "#252742"; fg = "#B4BEFE"; break;
+                }
+
+                string titleDisp = b.Copies.Count > 1 ? (b.Name + " [" + b.Copies.Count + "]") : b.Name;
+
+                rows.Add(new GameRow {
+                    Key = b.Key,
+                    BaseName = b.Name,
+                    Gioco = titleDisp,
+                    InstallataG = instDisp,
+                    Registro = regDisp,
+                    InstallerI = string.IsNullOrEmpty(b.InstallerVer) ? "-" : b.InstallerVer,
+                    Online = onlineDisp,
+                    Code = code,
+                    Stato = I18n.StatusLabel(code, lang),
+                    BadgeBg = bg,
+                    BadgeFg = fg,
+                    RegFg = regMis ? "#FAB387" : "#9399B2",
+                    Copies = b.Copies,
+                    IPath = b.InstallerPath,
+                    ICount = b.InstallerCount,
+                    RawFolderI = b.RawFolderI,
+                    Url = url,
+                    IsCustom = b.IsCustom,
+                    Priority = prio,
+                    HasRegMismatch = regMis
+                });
+            }
+
+            rows.Sort((a, b) => {
+                int c = a.Priority.CompareTo(b.Priority);
+                return c != 0 ? c : string.Compare(a.BaseName, b.BaseName, StringComparison.OrdinalIgnoreCase);
+            });
+
+            return new ScanOutput {
+                Rows = rows,
+                Catalog = catRes.Items,
+                Source = catRes.Source,
+                Warnings = warnings,
+                NoPaths = (cfg.installPaths.Count == 0 && cfg.installerPaths.Count == 0 && cfg.customApps.Count == 0)
+            };
+        }
+
+        private static InstallCopyView BuildCopyView(string gameName, string path, string manualKey, string rawFolder, string ver, RegistryEntryInfo reg)
+        {
+            InstallCopyView v = new InstallCopyView();
+            v.GameName = gameName;
+            v.CopyPath = path;
+            v.ManualKey = manualKey;
+            v.RawFolder = rawFolder;
+            v.Version = ver;
+            v.VersionDisplay = "v: " + (string.IsNullOrEmpty(ver) ? "-" : ver);
+            v.Reg = reg;
+            v.RegDisplay = reg != null && !string.IsNullOrEmpty(reg.DisplayVersion) ? ("Reg: " + reg.DisplayVersion) : "Reg: -";
+            v.RegFg = v.IsRegMismatch ? "#FAB387" : "#9399B2";
+            v.RegBtnVis = v.IsRegMismatch ? Visibility.Visible : Visibility.Collapsed;
+            return v;
+        }
+
+        public static void UpdateRegistryBatch(List<InstallCopyView> copies)
+        {
+            if (copies == null || copies.Count == 0) return;
+            Regex rxVer = new Regex(@"versione\s+\S+", RegexOptions.IgnoreCase);
+            List<string> psCmds = new List<string>();
+            bool needUac = false;
+
+            foreach (InstallCopyView c in copies)
+            {
+                if (c.Reg == null || string.IsNullOrEmpty(c.Version)) continue;
+                string newName = rxVer.IsMatch(c.Reg.DisplayName)
+                    ? rxVer.Replace(c.Reg.DisplayName, "versione " + c.Version)
+                    : c.Reg.DisplayName;
+
+                string psPath = c.Reg.PsPath().Replace("'", "''");
+                string escVer = c.Version.Replace("'", "''");
+                string escName = newName.Replace("'", "''");
+                string cmd = "Set-ItemProperty -Path '" + psPath + "' -Name 'DisplayVersion' -Value '" + escVer + "';";
+                if (newName != c.Reg.DisplayName)
+                    cmd += " Set-ItemProperty -Path '" + psPath + "' -Name 'DisplayName' -Value '" + escName + "';";
+                psCmds.Add(cmd);
+
+                if (!needUac)
+                {
+                    try
+                    {
+                        RegistryHive hive = c.Reg.IsHkcu ? RegistryHive.CurrentUser : RegistryHive.LocalMachine;
+                        using (RegistryKey root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+                        using (RegistryKey k = root.OpenSubKey(c.Reg.SubKey, true))
+                        {
+                            if (k == null) { needUac = true; }
+                            else
+                            {
+                                k.SetValue("DisplayVersion", c.Version, RegistryValueKind.String);
+                                if (newName != c.Reg.DisplayName)
+                                    k.SetValue("DisplayName", newName, RegistryValueKind.String);
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        needUac = true;
+                    }
+                }
+            }
+
+            if (needUac)
+            {
+                string full = string.Join(" ", psCmds);
+                ProcessStartInfo psi = new ProcessStartInfo("powershell.exe",
+                    "-NoProfile -ExecutionPolicy Bypass -Command \"" + full.Replace("\"", "\\\"") + "\"");
+                psi.Verb = "runas";
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                psi.UseShellExecute = true;
+                Process p = Process.Start(psi);
+                if (p != null)
+                {
+                    p.WaitForExit();
+                    if (p.ExitCode != 0) throw new Exception("Registry update failed.");
+                }
+            }
+        }
+    }
+}
