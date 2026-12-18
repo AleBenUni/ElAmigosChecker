@@ -2,7 +2,7 @@
 
 All notable changes to **ElAmigosChecker** are documented in this file.
 
-## [1.0.1] - 2026-12-18
+## [1.0.1]
 
 ### Added
 - Custom multi-resolution application icon (`src/app.ico`) embedded directly into `ElAmigosChecker.exe`.
@@ -14,7 +14,7 @@ All notable changes to **ElAmigosChecker** are documented in this file.
 - Replaced `DockPanel` with 2-row `Grid` columns in header and footer so status summary and selected path text never overlap with buttons.
 - Upgraded GitHub Actions workflow to Node 24 (`actions/checkout@v6`, `actions/upload-artifact@v6`).
 
-## [1.0.0] - 2026-12-17
+## [1.0.0]
 
 ### Added
 - Native C# + WPF (.NET Framework 4.8) single-executable application (`ElAmigosChecker.exe`) with zero external dependencies.
