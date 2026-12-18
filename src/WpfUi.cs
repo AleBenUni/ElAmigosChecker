@@ -243,20 +243,21 @@ namespace ElAmigosChecker
         </Grid.RowDefinitions>
 
         <Grid Grid.Row=""0"" Margin=""0,0,0,10"">
+            <Grid.RowDefinitions>
+                <RowDefinition Height=""Auto""/>
+                <RowDefinition Height=""Auto""/>
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width=""*""/>
                 <ColumnDefinition Width=""Auto""/>
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column=""0"" Margin=""0,0,12,0"">
-                <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"">
-                    <TextBlock Text=""ElAmigos Checker"" FontSize=""21"" FontWeight=""Bold"" Foreground=""#F5F5FA""/>
-                    <Border Background=""#2A243D"" CornerRadius=""5"" Padding=""7,2"" Margin=""10,2,0,0"" VerticalAlignment=""Center"">
-                        <TextBlock Name=""txtPcBadge"" Text=""PC"" FontSize=""11.5"" FontWeight=""Bold"" Foreground=""#CBA6F7""/>
-                    </Border>
-                </StackPanel>
-                <TextBlock Name=""txtSummary"" Text=""..."" FontSize=""12.5"" Foreground=""#9399B2"" Margin=""0,3,0,0"" TextTrimming=""CharacterEllipsis""/>
+            <StackPanel Grid.Row=""0"" Grid.Column=""0"" Orientation=""Horizontal"" VerticalAlignment=""Center"" Margin=""0,0,12,0"">
+                <TextBlock Text=""ElAmigos Checker"" FontSize=""21"" FontWeight=""Bold"" Foreground=""#F5F5FA""/>
+                <Border Background=""#2A243D"" CornerRadius=""5"" Padding=""7,2"" Margin=""10,2,0,0"" VerticalAlignment=""Center"">
+                    <TextBlock Name=""txtPcBadge"" Text=""PC"" FontSize=""11.5"" FontWeight=""Bold"" Foreground=""#CBA6F7""/>
+                </Border>
             </StackPanel>
-            <StackPanel Grid.Column=""1"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
+            <StackPanel Grid.Row=""0"" Grid.Column=""1"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
                 <Button Name=""btnPaths"" Content=""Paths"" Background=""#2A243D"" Foreground=""#CBA6F7"" BorderBrush=""#493B6B""/>
                 <Button Name=""btnAddApp"" Content=""+ Add"" Background=""#A6E3A1"" Foreground=""#11111B"" BorderBrush=""#A6E3A1""/>
                 <Button Name=""btnHidden"" Content=""Hidden""/>
@@ -265,6 +266,7 @@ namespace ElAmigosChecker
                 <Button Name=""btnExport"" Content=""CSV""/>
                 <Button Name=""btnLang"" Content=""IT / EN"" Margin=""0"" Background=""#252637"" BorderBrush=""#3E4059""/>
             </StackPanel>
+            <TextBlock Name=""txtSummary"" Grid.Row=""1"" Grid.ColumnSpan=""2"" Text=""..."" FontSize=""12.5"" Foreground=""#9399B2"" Margin=""0,4,0,0"" TextWrapping=""Wrap""/>
         </Grid>
 
         <ProgressBar Name=""pbLoading"" Grid.Row=""1"" Height=""4"" IsIndeterminate=""True"" Visibility=""Collapsed""
@@ -402,12 +404,15 @@ namespace ElAmigosChecker
 
         <Border Grid.Row=""5"" Background=""#1C1C2B"" BorderBrush=""#2E3047"" BorderThickness=""1"" CornerRadius=""8"" Padding=""10,8"" Margin=""0,12,0,0"">
             <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height=""Auto""/>
+                    <RowDefinition Height=""Auto""/>
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width=""Auto""/>
                     <ColumnDefinition Width=""*""/>
                     <ColumnDefinition Width=""Auto""/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column=""0"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
+                <WrapPanel Grid.Row=""0"" Grid.Column=""0"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
                     <Button Name=""btnDetails"" Content=""Details"" IsEnabled=""False"" Background=""#CBA6F7"" Foreground=""#11111B"" BorderBrush=""#CBA6F7""/>
                     <Button Name=""btnOpenSite"" Content=""Web page"" IsEnabled=""False""/>
                     <Button Name=""btnOpenG"" Content=""Open install"" IsEnabled=""False""/>
@@ -416,11 +421,11 @@ namespace ElAmigosChecker
                     <Button Name=""btnMatchSite"" Content=""Match site"" IsEnabled=""False"" Background=""#253638"" Foreground=""#94E2D5"" BorderBrush=""#355254""/>
                     <Button Name=""btnSetVerG"" Content=""Set version"" IsEnabled=""False""/>
                     <Button Name=""btnUpdateReg"" Content=""Update Reg."" IsEnabled=""False"" Background=""#3B2D23"" Foreground=""#FAB387"" BorderBrush=""#594130""/>
-                </StackPanel>
-                <TextBlock Name=""txtSelectedInfo"" Grid.Column=""1"" Text="""" VerticalAlignment=""Center"" HorizontalAlignment=""Right""
-                           Foreground=""#6C7086"" FontSize=""12"" Margin=""12,0,12,0"" TextTrimming=""CharacterEllipsis""
+                </WrapPanel>
+                <Button Name=""btnRemoveApp"" Grid.Row=""0"" Grid.Column=""1"" Content=""Hide"" IsEnabled=""False"" Background=""#38202A"" Foreground=""#F38BA8"" BorderBrush=""#542D3D"" Margin=""8,0,0,0"" VerticalAlignment=""Center""/>
+                <TextBlock Name=""txtSelectedInfo"" Grid.Row=""1"" Grid.ColumnSpan=""2"" Text="""" VerticalAlignment=""Center""
+                           Foreground=""#7F849C"" FontSize=""11.5"" Margin=""2,6,2,0"" TextTrimming=""CharacterEllipsis""
                            ToolTip=""{Binding Text, RelativeSource={RelativeSource Self}}""/>
-                <Button Name=""btnRemoveApp"" Grid.Column=""2"" Content=""Hide"" IsEnabled=""False"" Background=""#38202A"" Foreground=""#F38BA8"" BorderBrush=""#542D3D"" Margin=""0""/>
             </Grid>
         </Border>
     </Grid>
