@@ -28,10 +28,27 @@ jobs:
         with:
           name: ElAmigosChecker-windows-x64
           path: ElAmigosChecker.exe
+      - name: Extract release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        id: changelog
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag || github.ref_name }}"
+          $ver = $tag.TrimStart('v')
+          $content = Get-Content -Raw CHANGELOG.md
+          $pattern = "(?ms)^## \[\Q$ver\E\].*?(?=^## \[|\z)"
+          if ($content -match $pattern) {
+            $notes = $Matches[0].Trim()
+            Set-Content -Path release_notes.md -Value $notes -Encoding utf8
+            echo "has_notes=true" >> $env:GITHUB_OUTPUT
+          } else {
+            echo "has_notes=false" >> $env:GITHUB_OUTPUT
+          }
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           files: ElAmigosChecker.exe
-          generate_release_notes: true
+          body_path: ${{ steps.changelog.outputs.has_notes == 'true' && 'release_notes.md' || '' }}
+          generate_release_notes: ${{ steps.changelog.outputs.has_notes != 'true' }}
