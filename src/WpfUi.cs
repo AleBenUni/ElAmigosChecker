@@ -242,17 +242,21 @@ namespace ElAmigosChecker
             <RowDefinition Height=""Auto""/>
         </Grid.RowDefinitions>
 
-        <DockPanel Grid.Row=""0"" Margin=""0,0,0,10"" LastChildFill=""False"">
-            <StackPanel DockPanel.Dock=""Left"">
+        <Grid Grid.Row=""0"" Margin=""0,0,0,10"">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width=""*""/>
+                <ColumnDefinition Width=""Auto""/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column=""0"" Margin=""0,0,12,0"">
                 <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"">
                     <TextBlock Text=""ElAmigos Checker"" FontSize=""21"" FontWeight=""Bold"" Foreground=""#F5F5FA""/>
                     <Border Background=""#2A243D"" CornerRadius=""5"" Padding=""7,2"" Margin=""10,2,0,0"" VerticalAlignment=""Center"">
                         <TextBlock Name=""txtPcBadge"" Text=""PC"" FontSize=""11.5"" FontWeight=""Bold"" Foreground=""#CBA6F7""/>
                     </Border>
                 </StackPanel>
-                <TextBlock Name=""txtSummary"" Text=""..."" FontSize=""12.5"" Foreground=""#9399B2"" Margin=""0,3,0,0""/>
+                <TextBlock Name=""txtSummary"" Text=""..."" FontSize=""12.5"" Foreground=""#9399B2"" Margin=""0,3,0,0"" TextTrimming=""CharacterEllipsis""/>
             </StackPanel>
-            <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
+            <StackPanel Grid.Column=""1"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
                 <Button Name=""btnPaths"" Content=""Paths"" Background=""#2A243D"" Foreground=""#CBA6F7"" BorderBrush=""#493B6B""/>
                 <Button Name=""btnAddApp"" Content=""+ Add"" Background=""#A6E3A1"" Foreground=""#11111B"" BorderBrush=""#A6E3A1""/>
                 <Button Name=""btnHidden"" Content=""Hidden""/>
@@ -261,24 +265,28 @@ namespace ElAmigosChecker
                 <Button Name=""btnExport"" Content=""CSV""/>
                 <Button Name=""btnLang"" Content=""IT / EN"" Margin=""0"" Background=""#252637"" BorderBrush=""#3E4059""/>
             </StackPanel>
-        </DockPanel>
+        </Grid>
 
         <ProgressBar Name=""pbLoading"" Grid.Row=""1"" Height=""4"" IsIndeterminate=""True"" Visibility=""Collapsed""
                      Margin=""0,0,0,12"" Background=""#252637"" Foreground=""#CBA6F7"" BorderThickness=""0""/>
 
-        <DockPanel Grid.Row=""2"" Margin=""0,0,0,12"" LastChildFill=""False"">
-            <StackPanel DockPanel.Dock=""Left"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
+        <Grid Grid.Row=""2"" Margin=""0,0,0,12"">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width=""*""/>
+                <ColumnDefinition Width=""Auto""/>
+            </Grid.ColumnDefinitions>
+            <WrapPanel Grid.Column=""0"" Orientation=""Horizontal"" VerticalAlignment=""Center"" Margin=""0,0,12,0"">
                 <Button Name=""pillAll"" Content=""All (0)"" Background=""#313244"" BorderBrush=""#CBA6F7"" Padding=""11,5""/>
                 <Button Name=""pillDownload"" Content=""Download (0)"" Background=""#291D26"" Foreground=""#F38BA8"" BorderBrush=""#3B2533"" Padding=""11,5""/>
                 <Button Name=""pillReadyI"" Content=""Ready (0)"" Background=""#29251C"" Foreground=""#F9E2AF"" BorderBrush=""#3D3624"" Padding=""11,5""/>
                 <Button Name=""pillVerify"" Content=""Verify (0)"" Background=""#1D2833"" Foreground=""#89DCEB"" BorderBrush=""#283A4A"" Padding=""11,5""/>
                 <Button Name=""pillOk"" Content=""Up to date (0)"" Background=""#1C2922"" Foreground=""#A6E3A1"" BorderBrush=""#263B2F"" Padding=""11,5""/>
-            </StackPanel>
-            <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
-                <TextBox Name=""txtSearch"" Width=""230""/>
+            </WrapPanel>
+            <StackPanel Grid.Column=""1"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
+                <TextBox Name=""txtSearch"" Width=""220""/>
                 <Button Name=""btnClearSearch"" Content=""X"" Width=""28"" Padding=""0"" Margin=""4,0,0,0"" Visibility=""Collapsed""/>
             </StackPanel>
-        </DockPanel>
+        </Grid>
 
         <Border Grid.Row=""3"" Background=""#1C1C2B"" BorderBrush=""#2E3047"" BorderThickness=""1"" CornerRadius=""8"" Padding=""1"">
             <DataGrid Name=""dgGames"" AutoGenerateColumns=""False"" IsReadOnly=""True""
@@ -393,8 +401,13 @@ namespace ElAmigosChecker
         </Border>
 
         <Border Grid.Row=""5"" Background=""#1C1C2B"" BorderBrush=""#2E3047"" BorderThickness=""1"" CornerRadius=""8"" Padding=""10,8"" Margin=""0,12,0,0"">
-            <DockPanel LastChildFill=""False"">
-                <StackPanel DockPanel.Dock=""Left"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width=""Auto""/>
+                    <ColumnDefinition Width=""*""/>
+                    <ColumnDefinition Width=""Auto""/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column=""0"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
                     <Button Name=""btnDetails"" Content=""Details"" IsEnabled=""False"" Background=""#CBA6F7"" Foreground=""#11111B"" BorderBrush=""#CBA6F7""/>
                     <Button Name=""btnOpenSite"" Content=""Web page"" IsEnabled=""False""/>
                     <Button Name=""btnOpenG"" Content=""Open install"" IsEnabled=""False""/>
@@ -404,11 +417,11 @@ namespace ElAmigosChecker
                     <Button Name=""btnSetVerG"" Content=""Set version"" IsEnabled=""False""/>
                     <Button Name=""btnUpdateReg"" Content=""Update Reg."" IsEnabled=""False"" Background=""#3B2D23"" Foreground=""#FAB387"" BorderBrush=""#594130""/>
                 </StackPanel>
-                <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
-                    <TextBlock Name=""txtSelectedInfo"" Text="""" VerticalAlignment=""Center"" Foreground=""#6C7086"" FontSize=""12"" Margin=""0,0,12,0""/>
-                    <Button Name=""btnRemoveApp"" Content=""Hide"" IsEnabled=""False"" Background=""#38202A"" Foreground=""#F38BA8"" BorderBrush=""#542D3D"" Margin=""0""/>
-                </StackPanel>
-            </DockPanel>
+                <TextBlock Name=""txtSelectedInfo"" Grid.Column=""1"" Text="""" VerticalAlignment=""Center"" HorizontalAlignment=""Right""
+                           Foreground=""#6C7086"" FontSize=""12"" Margin=""12,0,12,0"" TextTrimming=""CharacterEllipsis""
+                           ToolTip=""{Binding Text, RelativeSource={RelativeSource Self}}""/>
+                <Button Name=""btnRemoveApp"" Grid.Column=""2"" Content=""Hide"" IsEnabled=""False"" Background=""#38202A"" Foreground=""#F38BA8"" BorderBrush=""#542D3D"" Margin=""0""/>
+            </Grid>
         </Border>
     </Grid>
     </Grid>
