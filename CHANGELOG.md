@@ -1,28 +1,25 @@
 # Changelog
 
-All notable changes to **ElAmigosChecker** are documented in this file.
-
 ## [1.0.1]
 
-### Added
-- Custom multi-resolution application icon (`src/app.ico`) embedded directly into `ElAmigosChecker.exe`.
-- Integrated dark `WindowChrome` title bar preserving native Windows 11 minimize/maximize animations.
-- Custom dark `ScrollBar` styling across the UI.
-- Optional `tag` input on GitHub Actions `workflow_dispatch` to publish releases manually from the Actions tab.
-
-### Fixed
-- Replaced `DockPanel` with 2-row `Grid` columns in header and footer so status summary and selected path text never overlap with buttons.
-- Upgraded GitHub Actions workflow to Node 24 (`actions/checkout@v6`, `actions/upload-artifact@v6`).
+- Aggiunta icona dell'applicazione integrata nell'eseguibile.
+- Nuova barra del titolo scura integrata con animazioni native di riduzione a icona e ingrandimento.
+- Barre di scorrimento scure coerenti con il tema dell'interfaccia.
+- Risolta la sovrapposizione tra pulsanti, riepilogo di stato e percorso selezionato in intestazione e piè di pagina.
+- Aggiunto parametro opzionale per pubblicare una release indicando il tag direttamente da GitHub Actions.
 
 ## [1.0.0]
 
-### Added
-- Native C# + WPF (.NET Framework 4.8) single-executable application (`ElAmigosChecker.exe`) with zero external dependencies.
-- Multi-path and multi-PC portable configuration (`installPaths`, `installerPaths`, per-PC `manualVersionsByPc`).
-- Grouped duplicate installations into a single row with `[N]` badge and expandable inline copies drawer.
-- Version detection via `*.xxh128` game markers, Windows Registry (`Uninstall` keys), and manual overrides.
-- Cache-first `elamigos.site` catalog sync with HTTP `ETag` / `304 Not Modified` support.
-- Bilingual `IT / EN` interface with dark theme, status filters, search, batch Registry sync, and CSV export.
+Prima release di **ElAmigosChecker**.
+
+- Applicazione Windows portatile in singolo eseguibile (`ElAmigosChecker.exe`) senza dipendenze esterne.
+- Confronto tra versioni installate, Registro di Windows, installer/update locali ed `elamigos.site`.
+- Supporto a percorsi multipli e a più PC tramite `apps.json`.
+- Raggruppamento delle copie duplicate dello stesso gioco in una riga espandibile.
+- Rilevamento automatico di date, numeri di versione, hotfix e cambi di formato.
+- Aggiornamento singolo o in blocco delle chiavi di Registro obsolete senza compromettere i programmi di disinstallazione.
+- Cache locale per avvii e verifiche rapidi.
+- Interfaccia bilingue italiano/inglese con tema scuro, filtri, ricerca, app manuali, elementi nascosti ed esportazione CSV.
 
 [1.0.1]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/AleBenUni/ElAmigosChecker/releases/tag/v1.0.0

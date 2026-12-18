@@ -1,29 +1,68 @@
-# ElAmigos Version Checker
+# ElAmigosChecker
 
-A lightweight, portable, zero-dependency Windows GUI utility (**C# + WPF**, ~70 KB `.exe`) that compares your **installed apps**, **saved installers/updates**, **Windows Registry**, and the latest versions on `elamigos.site`.
+Utility portatile per Windows che confronta app installate, installer e update salvati, chiavi di Registro di Windows e versioni online su `elamigos.site`.
 
-> **Italiano:** Utility Windows nativa in **C# + WPF** (~70 KB, zero dipendenze esterne, usa il `.NET Framework 4.8` già integrato in Windows 10/11) per confrontare **app installate**, **installer/update salvati**, **Registro di Windows** e ultime versioni su `elamigos.site`.
+## Funzionalità principali
 
----
+- Singolo eseguibile portatile (`ElAmigosChecker.exe`) con interfaccia scura, nessuna installazione richiesta.
+- Confronto tra versione installata, versione nel Registro, installer/update disponibili e versione online.
+- Supporto a più cartelle di installazione e più cartelle di installer, con configurazione separata per PC (`apps.json`).
+- Raggruppamento delle copie duplicate dello stesso gioco in una sola riga espandibile.
+- Gestione automatica di numeri di versione, date, hotfix e cambi di formato di numerazione.
+- Aggiornamento mirato o in blocco delle chiavi di Registro obsolete senza compromettere la disinstallazione.
+- Cache locale per avvii rapidi e controlli più veloci.
+- Interfaccia in italiano e inglese con cambio rapido, filtri di stato, ricerca, app manuali, elementi nascosti ed esportazione CSV.
 
-## Features / Funzionalità
+## Avvio rapido
 
-- **Native WPF UI (`ElAmigosChecker.exe`, ~70 KB)** — Crisp Windows ClearType typography, zero console/cmd flash, instant cache-first startup, HTTP `ETag / 304 Not Modified` caching.
-- **Multi-path & Multi-PC ready** — Configure multiple install folders and multiple installer folders via **Paths / Percorsi**. Safe to sync via OneDrive/Dropbox (`manualVersionsByPc` stored per PC name).
-- **Grouped duplicate installs** — Always 1 clean row per game; if a game is installed in multiple folders on the same PC, shows a `[N]` badge and an inline expandable drawer to open/sync each copy independently.
-- **Smart version engine** — Handles `*.xxh128` markers, Windows Registry, installer `.iso`/update names (including hotfixes like `H1`), date vs semver vs Steam Build ID format checks (`Format mismatch`), and `[Hypervisor]` tags.
-- **Registry sync** — Highlights stale `Uninstall` registry keys in orange and updates one or all of them without affecting uninstallers.
-- **Bilingual UI (`EN / IT`)** — Auto-detects Windows language with a 1-click toggle.
+Non servono installazioni aggiuntive: usa il `.NET Framework 4.8` già incluso in Windows 10 e 11 e l'icona è già integrata nell'eseguibile.
 
-## Quick Start / Avvio rapido
+1. Scarica `ElAmigosChecker.exe` dalla pagina **Releases**.
+2. Avvia `ElAmigosChecker.exe`.
+3. Al primo avvio, apri **Percorsi** e aggiungi le cartelle delle app installate e degli installer.
 
-1. Download `ElAmigosChecker.exe` from Releases (or double-click `build.cmd` to compile in 1 second using Windows built-in `csc.exe`).
-2. Double-click `ElAmigosChecker.exe`.
-3. On first launch, add your **Installed app folders** and **Installer folders** in the **Paths / Percorsi** dialog.
+## Avvio da sorgente
 
-### Build from Source (No SDK / Visual Studio required!)
-Windows 10 and 11 include `csc.exe` out of the box:
-```cmd
-build.cmd
+Il progetto è scritto in C# e va compilato prima dell'avvio. Apri un terminale nella cartella della repository ed esegui:
+
+```powershell
+.\build.cmd
+.\ElAmigosChecker.exe
 ```
-*(Produces `ElAmigosChecker.exe` in ~1 second with zero temporary build folders.)*
+
+## Compilazione locale
+
+Non servono Visual Studio né SDK esterni: `build.cmd` usa il compilatore già presente in Windows 10/11.
+
+```powershell
+.\build.cmd
+```
+
+Il comando genera `ElAmigosChecker.exe` nella cartella principale senza creare cartelle temporanee.
+
+## Uso da CLI
+
+```powershell
+.\ElAmigosChecker.exe --self-test
+.\ElAmigosChecker.exe --headless-test
+```
+
+- `--self-test`: esegue i controlli rapidi sul confronto delle versioni e sull'avvio dell'interfaccia.
+- `--headless-test`: esegue la scansione usando `apps.json` e la cache locale, stampando la tabella dei risultati in console.
+
+## Struttura della repository
+
+```text
+ElAmigosChecker/
+├── src/                  # Sorgenti C# e icona dell'app (app.ico)
+├── .github/workflows/    # Automazione build e pubblicazione release
+├── apps.example.json     # Esempio di configurazione iniziale
+├── build.cmd             # Script di compilazione locale
+├── CHANGELOG.md          # Storico delle versioni
+├── LICENSE               # Licenza GPL-3.0
+└── README.md
+```
+
+## Licenza e crediti
+
+Rilasciato sotto licenza **GNU General Public License v3.0 (GPL-3.0)**. Vedi [LICENSE](LICENSE) per il testo completo.
