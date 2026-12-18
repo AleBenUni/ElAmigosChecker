@@ -34,9 +34,9 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ inputs.tag || github.ref_name }}"
-          $ver = $tag.TrimStart('v')
+          $ver = [regex]::Escape($tag.TrimStart('v'))
           $content = Get-Content -Raw CHANGELOG.md
-          $pattern = "(?ms)^## \[\Q$ver\E\].*?(?=^## \[|\z)"
+          $pattern = "(?ms)^## \[$ver\].*?(?=^## \[|\z)"
           if ($content -match $pattern) {
             $notes = $Matches[0].Trim()
             Set-Content -Path release_notes.md -Value $notes -Encoding utf8
