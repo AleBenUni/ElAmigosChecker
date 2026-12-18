@@ -23,3 +23,6 @@ All notable changes to **ElAmigosChecker** are documented in this file.
 - Version detection via `*.xxh128` game markers, Windows Registry (`Uninstall` keys), and manual overrides.
 - Cache-first `elamigos.site` catalog sync with HTTP `ETag` / `304 Not Modified` support.
 - Bilingual `IT / EN` interface with dark theme, status filters, search, batch Registry sync, and CSV export.
+
+[1.0.1]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/AleBenUni/ElAmigosChecker/releases/tag/v1.0.0
