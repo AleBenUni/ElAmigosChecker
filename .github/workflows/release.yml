@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional release tag (e.g. v1.0.1). Leave empty for a test build only.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -13,19 +18,20 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Compile ElAmigosChecker.exe (C# + WPF .NET 4.8)
         run: cmd.exe /c build.cmd
       - name: Run self-tests
         run: .\ElAmigosChecker.exe --self-test
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ElAmigosChecker-windows-x64
           path: ElAmigosChecker.exe
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: ElAmigosChecker.exe
           generate_release_notes: true
