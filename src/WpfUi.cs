@@ -89,6 +89,53 @@ namespace ElAmigosChecker
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <Style TargetType=""ScrollBar"">
+            <Setter Property=""Background"" Value=""Transparent""/>
+            <Setter Property=""Width"" Value=""8""/>
+            <Setter Property=""MinWidth"" Value=""8""/>
+            <Setter Property=""Template"">
+                <Setter.Value>
+                    <ControlTemplate TargetType=""ScrollBar"">
+                        <Grid Background=""#161622"">
+                            <Track Name=""PART_Track"" IsDirectionReversed=""True"">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command=""ScrollBar.PageUpCommand"" Opacity=""0"" IsTabStop=""False""/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command=""ScrollBar.PageDownCommand"" Opacity=""0"" IsTabStop=""False""/>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType=""Thumb"">
+                                                <Border x:Name=""th"" Background=""#3B3D57"" CornerRadius=""4"" Margin=""1,2,1,2""/>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property=""IsMouseOver"" Value=""True"">
+                                                        <Setter TargetName=""th"" Property=""Background"" Value=""#585B70""/>
+                                                    </Trigger>
+                                                    <Trigger Property=""IsDragging"" Value=""True"">
+                                                        <Setter TargetName=""th"" Property=""Background"" Value=""#CBA6F7""/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property=""Orientation"" Value=""Horizontal"">
+                                <Setter Property=""Width"" Value=""Auto""/>
+                                <Setter Property=""MinWidth"" Value=""0""/>
+                                <Setter Property=""Height"" Value=""8""/>
+                                <Setter Property=""MinHeight"" Value=""8""/>
+                                <Setter TargetName=""PART_Track"" Property=""IsDirectionReversed"" Value=""False""/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>";
 
         public static string MainWindowXaml()
@@ -99,7 +146,57 @@ namespace ElAmigosChecker
         Title=""ElAmigos Version Checker"" Height=""750"" Width=""1280"" MinHeight=""520"" MinWidth=""960""
         WindowStartupLocation=""CenterScreen"" Background=""#161622"" Foreground=""#CDD6F4""
         FontFamily=""Segoe UI"" UseLayoutRounding=""True"" SnapsToDevicePixels=""True"">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight=""34"" ResizeBorderThickness=""6"" GlassFrameThickness=""0,0,0,1"" CornerRadius=""8"" UseAeroCaptionButtons=""False""/>
+    </WindowChrome.WindowChrome>
     <Window.Resources>" + SharedStyles + @"
+        <Style x:Key=""WinCtrlBtn"" TargetType=""Button"">
+            <Setter Property=""Background"" Value=""Transparent""/>
+            <Setter Property=""Foreground"" Value=""#A6ADC8""/>
+            <Setter Property=""BorderThickness"" Value=""0""/>
+            <Setter Property=""Width"" Value=""44""/>
+            <Setter Property=""Height"" Value=""34""/>
+            <Setter Property=""FontSize"" Value=""12""/>
+            <Setter Property=""WindowChrome.IsHitTestVisibleInChrome"" Value=""True""/>
+            <Setter Property=""Template"">
+                <Setter.Value>
+                    <ControlTemplate TargetType=""Button"">
+                        <Border x:Name=""bd"" Background=""{TemplateBinding Background}"">
+                            <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property=""IsMouseOver"" Value=""True"">
+                                <Setter TargetName=""bd"" Property=""Background"" Value=""#2A2B3D""/>
+                                <Setter Property=""Foreground"" Value=""#F5F5FA""/>
+                            </Trigger>
+                            <Trigger Property=""IsPressed"" Value=""True"">
+                                <Setter TargetName=""bd"" Property=""Background"" Value=""#383A52""/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key=""WinCloseBtn"" TargetType=""Button"" BasedOn=""{StaticResource WinCtrlBtn}"">
+            <Setter Property=""Template"">
+                <Setter.Value>
+                    <ControlTemplate TargetType=""Button"">
+                        <Border x:Name=""bd"" Background=""{TemplateBinding Background}"">
+                            <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property=""IsMouseOver"" Value=""True"">
+                                <Setter TargetName=""bd"" Property=""Background"" Value=""#E64553""/>
+                                <Setter Property=""Foreground"" Value=""#FFFFFF""/>
+                            </Trigger>
+                            <Trigger Property=""IsPressed"" Value=""True"">
+                                <Setter TargetName=""bd"" Property=""Background"" Value=""#B8323F""/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType=""ContextMenu"">
             <Setter Property=""Background"" Value=""#252637""/>
             <Setter Property=""Foreground"" Value=""#CDD6F4""/>
@@ -115,7 +212,27 @@ namespace ElAmigosChecker
         </Style>
     </Window.Resources>
 
-    <Grid Margin=""20,16,20,16"">
+    <Border Name=""bdRoot"" BorderBrush=""#2A2B3D"" BorderThickness=""1"">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height=""34""/>
+            <RowDefinition Height=""*""/>
+        </Grid.RowDefinitions>
+
+        <!-- Custom Dark Title Bar -->
+        <DockPanel Grid.Row=""0"" Background=""#12121C"" LastChildFill=""False"">
+            <StackPanel DockPanel.Dock=""Left"" Orientation=""Horizontal"" VerticalAlignment=""Center"" Margin=""12,0,0,0"">
+                <Image Name=""imgTitleIcon"" Width=""16"" Height=""16"" Margin=""0,0,8,0"" RenderOptions.BitmapScalingMode=""HighQuality""/>
+                <TextBlock Text=""ElAmigos Version Checker"" FontSize=""12"" FontWeight=""SemiBold"" Foreground=""#BAC2DE"" VerticalAlignment=""Center""/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"">
+                <Button Name=""btnWinMin"" Style=""{StaticResource WinCtrlBtn}"" Content=""&#x2500;"" ToolTip=""Minimize""/>
+                <Button Name=""btnWinMax"" Style=""{StaticResource WinCtrlBtn}"" Content=""&#x25A1;"" ToolTip=""Maximize""/>
+                <Button Name=""btnWinClose"" Style=""{StaticResource WinCloseBtn}"" Content=""&#x2715;"" ToolTip=""Close""/>
+            </StackPanel>
+        </DockPanel>
+
+    <Grid Grid.Row=""1"" Margin=""20,14,20,16"">
         <Grid.RowDefinitions>
             <RowDefinition Height=""Auto""/>
             <RowDefinition Height=""Auto""/>
@@ -169,6 +286,7 @@ namespace ElAmigosChecker
                       Background=""Transparent"" RowBackground=""#1C1C2B"" AlternatingRowBackground=""#202031""
                       Foreground=""#CDD6F4"" BorderThickness=""0"" HeadersVisibility=""Column""
                       HorizontalGridLinesBrush=""#292A3D"" FontSize=""13"" RowHeight=""36""
+                      EnableRowVirtualization=""True"" VirtualizingPanel.IsVirtualizing=""True"" VirtualizingPanel.VirtualizationMode=""Recycling""
                       CanUserResizeRows=""False"" FocusVisualStyle=""{x:Null}"">
                 <DataGrid.Resources>
                     <SolidColorBrush x:Key=""{x:Static SystemColors.HighlightBrushKey}"" Color=""#32344D""/>
@@ -293,6 +411,8 @@ namespace ElAmigosChecker
             </DockPanel>
         </Border>
     </Grid>
+    </Grid>
+    </Border>
 </Window>";
         }
     }

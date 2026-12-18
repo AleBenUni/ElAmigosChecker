@@ -17,8 +17,10 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -39,6 +41,10 @@ namespace ElAmigosChecker
         private DispatcherTimer _secTimer;
         private bool _isFirstRun;
 
+        private Button btnWinMin, btnWinMax, btnWinClose;
+        private Border bdRoot;
+        private Image imgTitleIcon;
+        private ImageSource _appIcon;
         private TextBlock txtPcBadge, txtSummary, txtSelectedInfo, lblCopiesHeader;
         private ProgressBar pbLoading;
         private TextBox txtSearch;
@@ -71,8 +77,57 @@ namespace ElAmigosChecker
             return _win.FindName(name) as T;
         }
 
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        private void ApplyWindowIconAndDarkChrome(Window w, bool isMain)
+        {
+            if (_appIcon != null) w.Icon = _appIcon;
+            if (!isMain)
+            {
+                w.SourceInitialized += delegate {
+                    try
+                    {
+                        IntPtr hwnd = new WindowInteropHelper(w).Handle;
+                        int useDark = 1;
+                        if (DwmSetWindowAttribute(hwnd, 20, ref useDark, sizeof(int)) != 0)
+                            DwmSetWindowAttribute(hwnd, 19, ref useDark, sizeof(int));
+                    }
+                    catch { }
+                };
+            }
+        }
+
+        private void LoadEmbeddedIcon()
+        {
+            try
+            {
+                string exe = Assembly.GetExecutingAssembly().Location;
+                using (System.Drawing.Icon ico = System.Drawing.Icon.ExtractAssociatedIcon(exe))
+                {
+                    if (ico != null)
+                    {
+                        _appIcon = Imaging.CreateBitmapSourceFromHIcon(
+                            ico.Handle,
+                            Int32Rect.Empty,
+                            BitmapSizeOptions.FromEmptyOptions());
+                        _win.Icon = _appIcon;
+                        if (imgTitleIcon != null) imgTitleIcon.Source = _appIcon;
+                    }
+                }
+            }
+            catch { }
+        }
+
         private void BindControls()
         {
+            btnWinMin = Find<Button>("btnWinMin");
+            btnWinMax = Find<Button>("btnWinMax");
+            btnWinClose = Find<Button>("btnWinClose");
+            bdRoot = Find<Border>("bdRoot");
+            imgTitleIcon = Find<Image>("imgTitleIcon");
+            LoadEmbeddedIcon();
+
             txtPcBadge = Find<TextBlock>("txtPcBadge");
             txtSummary = Find<TextBlock>("txtSummary");
             txtSelectedInfo = Find<TextBlock>("txtSelectedInfo");
@@ -128,6 +183,17 @@ namespace ElAmigosChecker
 
         private void WireEvents()
         {
+            btnWinMin.Click += delegate { _win.WindowState = WindowState.Minimized; };
+            btnWinMax.Click += delegate {
+                _win.WindowState = (_win.WindowState == WindowState.Maximized) ? WindowState.Normal : WindowState.Maximized;
+            };
+            btnWinClose.Click += delegate { _win.Close(); };
+            _win.StateChanged += delegate {
+                bool isMax = (_win.WindowState == WindowState.Maximized);
+                bdRoot.Padding = isMax ? new Thickness(7) : new Thickness(0);
+                btnWinMax.Content = isMax ? "\u2750" : "\u25A1";
+            };
+
             pillAll.Click += delegate { SetActiveFilter("All"); };
             pillDownload.Click += delegate { SetActiveFilter("Download"); };
             pillReadyI.Click += delegate { SetActiveFilter("ReadyI"); };
@@ -528,6 +594,7 @@ namespace ElAmigosChecker
 </Window>";
             Window dlg = (Window)XamlReader.Parse(xaml);
             dlg.Owner = _win;
+            ApplyWindowIconAndDarkChrome(dlg, false);
             dlg.Title = _T["BtnDetails"] + " - " + sel.BaseName;
             TextBox tb = (TextBox)dlg.FindName("tbDetails");
             Button bWeb = (Button)dlg.FindName("btnDetOpenWeb");
@@ -593,6 +660,7 @@ namespace ElAmigosChecker
 </Window>";
             Window dlg = (Window)XamlReader.Parse(xaml);
             dlg.Owner = _win;
+            ApplyWindowIconAndDarkChrome(dlg, false);
             dlg.Title = _T["DlgPathsTitle"];
             ((TextBlock)dlg.FindName("lblDesc")).Text = _T["DlgPathsDesc"];
             ((TextBlock)dlg.FindName("lblInst")).Text = _T["DlgPathsInstallLbl"];
@@ -680,6 +748,7 @@ namespace ElAmigosChecker
 </Window>";
             Window dlg = (Window)XamlReader.Parse(xaml);
             dlg.Owner = _win;
+            ApplyWindowIconAndDarkChrome(dlg, false);
             dlg.Title = _T["DlgAddTitle"];
             ((TextBlock)dlg.FindName("l1")).Text = _T["DlgAppName"];
             ((TextBlock)dlg.FindName("l2")).Text = _T["DlgSiteName"];
@@ -735,6 +804,7 @@ namespace ElAmigosChecker
 </Window>";
             Window dlg = (Window)XamlReader.Parse(xaml);
             dlg.Owner = _win;
+            ApplyWindowIconAndDarkChrome(dlg, false);
             dlg.Title = _T["DlgSetVerTitle"] + " - " + gameName;
             ((TextBlock)dlg.FindName("lblVer")).Text = _T["DlgSetVerPrompt"];
             ((Button)dlg.FindName("btnSaveVer")).Content = _T["DlgSave"];
@@ -806,6 +876,7 @@ namespace ElAmigosChecker
 </Window>";
             Window dlg = (Window)XamlReader.Parse(xaml);
             dlg.Owner = _win;
+            ApplyWindowIconAndDarkChrome(dlg, false);
             dlg.Title = _T["DlgMatchTitle"] + " - " + sel.BaseName;
             ((TextBlock)dlg.FindName("lblSearch")).Text = _T["DlgMatchSearch"];
             ((Button)dlg.FindName("btnConfirm")).Content = _T["DlgMatchConfirm"];
@@ -872,6 +943,7 @@ namespace ElAmigosChecker
 </Window>";
             Window dlg = (Window)XamlReader.Parse(xaml);
             dlg.Owner = _win;
+            ApplyWindowIconAndDarkChrome(dlg, false);
             dlg.Title = _T["DlgHiddenTitle"];
             ((TextBlock)dlg.FindName("lblPrompt")).Text = _T["DlgHiddenPrompt"];
             ((Button)dlg.FindName("btnRestore")).Content = _T["DlgRestore"];
