@@ -65,4 +65,6 @@ ElAmigosChecker/
 
 ## Licenza e crediti
 
+Realizzato da [AleBenUni](https://github.com/AleBenUni).
+
 Rilasciato sotto licenza **GNU General Public License v3.0 (GPL-3.0)**. Vedi [LICENSE](LICENSE) per il testo completo.
