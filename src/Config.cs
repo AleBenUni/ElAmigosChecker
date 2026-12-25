@@ -69,6 +69,13 @@ namespace ElAmigosChecker
 
         public static AppConfig Load(string appDir, out bool isFirstRun)
         {
+            string warn;
+            return Load(appDir, out isFirstRun, out warn);
+        }
+
+        public static AppConfig Load(string appDir, out bool isFirstRun, out string loadWarning)
+        {
+            loadWarning = "";
             string path = Path.Combine(appDir, "apps.json");
             if (!File.Exists(path))
             {
@@ -76,13 +83,36 @@ namespace ElAmigosChecker
                 return new AppConfig();
             }
             isFirstRun = false;
+            string raw = null;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    raw = File.ReadAllText(path, Encoding.UTF8);
+                    break;
+                }
+                catch (IOException)
+                {
+                    if (attempt < 2) System.Threading.Thread.Sleep(120);
+                    else
+                    {
+                        loadWarning = "Unable to read apps.json (file locked or inaccessible).";
+                        return new AppConfig();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    loadWarning = "Unable to read apps.json: " + ex.Message;
+                    return new AppConfig();
+                }
+            }
+
             try
             {
-                string raw = File.ReadAllText(path, Encoding.UTF8);
                 JavaScriptSerializer jss = new JavaScriptSerializer();
                 jss.MaxJsonLength = int.MaxValue;
                 var root = jss.DeserializeObject(raw) as Dictionary<string, object>;
-                if (root == null) return new AppConfig();
+                if (root == null) throw new InvalidDataException("Invalid JSON root.");
 
                 AppConfig cfg = new AppConfig();
                 if (root.ContainsKey("language") && root["language"] != null)
@@ -153,8 +183,18 @@ namespace ElAmigosChecker
 
                 return cfg;
             }
-            catch
+            catch (Exception ex)
             {
+                try
+                {
+                    string bak = Path.Combine(appDir, "apps.json.corrupt.bak");
+                    File.Copy(path, bak, true);
+                    loadWarning = "apps.json is invalid (" + ex.Message + "). Backup saved to apps.json.corrupt.bak.";
+                }
+                catch
+                {
+                    loadWarning = "apps.json is invalid (" + ex.Message + ").";
+                }
                 return new AppConfig();
             }
         }
@@ -220,7 +260,24 @@ namespace ElAmigosChecker
             sb.AppendLine("  }");
             sb.AppendLine("}");
 
-            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
+            if (File.Exists(path))
+            {
+                try
+                {
+                    File.Replace(tmp, path, null);
+                }
+                catch
+                {
+                    File.Copy(tmp, path, true);
+                    try { File.Delete(tmp); } catch { }
+                }
+            }
+            else
+            {
+                File.Move(tmp, path);
+            }
         }
 
         private static void WriteJsonArray(StringBuilder sb, string name, List<string> items, bool trailingComma)
@@ -238,8 +295,30 @@ namespace ElAmigosChecker
 
         private static string JsonEsc(string s)
         {
-            if (s == null) s = "";
-            return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n") + "\"";
+            if (s == null) return "\"\"";
+            StringBuilder sb = new StringBuilder(s.Length + 2);
+            sb.Append('"');
+            foreach (char ch in s)
+            {
+                switch (ch)
+                {
+                    case '\\': sb.Append("\\\\"); break;
+                    case '"': sb.Append("\\\""); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (ch < 0x20)
+                            sb.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
+                        else
+                            sb.Append(ch);
+                        break;
+                }
+            }
+            sb.Append('"');
+            return sb.ToString();
         }
 
         public string LookupAlias(string rawName, string strippedName)

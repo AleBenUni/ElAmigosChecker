@@ -40,6 +40,7 @@ namespace ElAmigosChecker
         private DateTime _scanStart;
         private DispatcherTimer _secTimer;
         private bool _isFirstRun;
+        private string _configLoadWarning = "";
 
         private Button btnWinMin, btnWinMax, btnWinClose;
         private Border bdRoot;
@@ -59,7 +60,7 @@ namespace ElAmigosChecker
         public MainController(string appDir)
         {
             _appDir = appDir;
-            _cfg = AppConfig.Load(_appDir, out _isFirstRun);
+            _cfg = AppConfig.Load(_appDir, out _isFirstRun, out _configLoadWarning);
             _lang = I18n.ResolveLang(_cfg.language);
             _T = I18n.Get(_lang);
 
@@ -181,6 +182,20 @@ namespace ElAmigosChecker
             };
         }
 
+        private bool TrySaveConfig()
+        {
+            try
+            {
+                _cfg.Save(_appDir);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+        }
+
         private void WireEvents()
         {
             btnWinMin.Click += delegate { _win.WindowState = WindowState.Minimized; };
@@ -223,7 +238,7 @@ namespace ElAmigosChecker
             btnLang.Click += delegate {
                 string next = _lang == "it" ? "en" : "it";
                 _cfg.language = next;
-                _cfg.Save(_appDir);
+                TrySaveConfig();
                 ApplyLanguage(next);
             };
 
@@ -272,9 +287,13 @@ namespace ElAmigosChecker
             miRemove.Click += delegate { RemoveOrHideSelected(); };
 
             _win.ContentRendered += delegate {
+                if (!string.IsNullOrEmpty(_configLoadWarning))
+                {
+                    MessageBox.Show(_configLoadWarning, "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
                 if (_isFirstRun)
                 {
-                    _cfg.Save(_appDir);
+                    TrySaveConfig();
                     ShowPathsDialog();
                 }
                 // Instant cache-first load (< 30 ms), followed immediately by background ETag check!
@@ -699,7 +718,7 @@ namespace ElAmigosChecker
             ((Button)dlg.FindName("btnSave")).Click += delegate {
                 _cfg.installPaths = instList;
                 _cfg.installerPaths = setupList;
-                _cfg.Save(_appDir);
+                TrySaveConfig();
                 dlg.DialogResult = true;
                 dlg.Close();
             };
@@ -772,7 +791,7 @@ namespace ElAmigosChecker
                 string n = tbName.Text.Trim();
                 _cfg.customApps.RemoveAll(c => string.Equals(c.name, n, StringComparison.OrdinalIgnoreCase));
                 _cfg.customApps.Add(new CustomApp { name = n, siteQuery = tbSite.Text.Trim(), gPath = tbG.Text.Trim(), iPath = tbI.Text.Trim() });
-                _cfg.Save(_appDir);
+                TrySaveConfig();
                 dlg.DialogResult = true;
                 dlg.Close();
             };
@@ -824,7 +843,7 @@ namespace ElAmigosChecker
                 string v = tb.Text.Trim();
                 if (v.Length == 0) map.Remove(manualKey);
                 else map[manualKey] = v;
-                _cfg.Save(_appDir);
+                TrySaveConfig();
                 dlg.DialogResult = true;
                 dlg.Close();
             };
@@ -912,7 +931,7 @@ namespace ElAmigosChecker
                     if (!string.IsNullOrEmpty(sel.RawFolderI))
                         _cfg.aliases[VersionEngine.StripTrailingFolderVersion(sel.RawFolderI)] = pickedTitle;
                 }
-                _cfg.Save(_appDir);
+                TrySaveConfig();
                 dlg.DialogResult = true;
                 dlg.Close();
             };
@@ -959,7 +978,7 @@ namespace ElAmigosChecker
                 string picked = lb.SelectedItem as string;
                 if (string.IsNullOrEmpty(picked)) return;
                 _cfg.ignoreFolders.RemoveAll(f => string.Equals(f, picked, StringComparison.OrdinalIgnoreCase));
-                _cfg.Save(_appDir);
+                TrySaveConfig();
                 dlg.DialogResult = true;
                 dlg.Close();
             };
@@ -986,7 +1005,7 @@ namespace ElAmigosChecker
                 if (!string.IsNullOrEmpty(sel.RawFolderI) && !_cfg.ignoreFolders.Contains(sel.RawFolderI, StringComparer.OrdinalIgnoreCase))
                     _cfg.ignoreFolders.Add(sel.RawFolderI);
             }
-            _cfg.Save(_appDir);
+            TrySaveConfig();
             ReloadCacheAndRefreshOnline();
         }
 
@@ -1044,8 +1063,15 @@ namespace ElAmigosChecker
                     CsvEsc(r.Online), CsvEsc(r.Stato), CsvEsc(instPaths), CsvEsc(r.IPath), CsvEsc(r.Url)
                 }));
             }
-            File.WriteAllText(outCsv, sb.ToString(), new UTF8Encoding(false));
-            MessageBox.Show(string.Format(_T["MsgExportDone"], outCsv), "OK", MessageBoxButton.OK, MessageBoxImage.Information);
+            try
+            {
+                File.WriteAllText(outCsv, sb.ToString(), new UTF8Encoding(false));
+                MessageBox.Show(string.Format(_T["MsgExportDone"], outCsv), "OK", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private static string CsvEsc(string s)
