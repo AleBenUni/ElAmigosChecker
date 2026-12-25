@@ -48,7 +48,7 @@ Il comando genera `ElAmigosChecker.exe` nella cartella principale senza creare c
 ```
 
 - `--self-test`: esegue i controlli rapidi sul confronto delle versioni e sull'avvio dell'interfaccia.
-- `--headless-test`: esegue la scansione usando `apps.json` e la cache locale, stampando la tabella dei risultati in console.
+- `--headless-test`: esegue la scansione completa usando `apps.json` e il catalogo di `elamigos.site` (con fallback alla cache locale), stampando la tabella dei risultati in console.
 
 ## Struttura della repository
 
