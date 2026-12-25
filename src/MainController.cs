@@ -454,7 +454,7 @@ namespace ElAmigosChecker
             int tot = _allRows.Count;
             int dl = _allRows.Count(r => r.Code == StatusCode.Download || r.Code == StatusCode.DownloadInstallOnly || r.Code == StatusCode.DownloadNotInstalled || r.Code == StatusCode.DownloadTracked);
             int rdy = _allRows.Count(r => r.Code == StatusCode.InstallReady || r.Code == StatusCode.ReadyNotInstalled);
-            int ver = _allRows.Count(r => r.Code == StatusCode.FormatMismatch || r.Code == StatusCode.UnknownInstalled);
+            int ver = _allRows.Count(r => r.Code == StatusCode.FormatMismatch || r.Code == StatusCode.UnknownInstalled || r.Code == StatusCode.NotOnSite || r.Code == StatusCode.NoVersionTag || r.Code == StatusCode.OfflineLocal);
             int ok = _allRows.Count(r => r.Code == StatusCode.UpToDate || r.Code == StatusCode.UpToDateInstallOnly || r.Code == StatusCode.UpToDateOldInst);
 
             pillAll.Content = _T["PillAll"] + " (" + tot + ")";
@@ -496,7 +496,7 @@ namespace ElAmigosChecker
                 else if (_activeFilter == "ReadyI")
                     keep = (r.Code == StatusCode.InstallReady || r.Code == StatusCode.ReadyNotInstalled);
                 else if (_activeFilter == "Verify")
-                    keep = (r.Code == StatusCode.FormatMismatch || r.Code == StatusCode.UnknownInstalled);
+                    keep = (r.Code == StatusCode.FormatMismatch || r.Code == StatusCode.UnknownInstalled || r.Code == StatusCode.NotOnSite || r.Code == StatusCode.NoVersionTag || r.Code == StatusCode.OfflineLocal);
                 else if (_activeFilter == "Ok")
                     keep = (r.Code == StatusCode.UpToDate || r.Code == StatusCode.UpToDateInstallOnly || r.Code == StatusCode.UpToDateOldInst);
                 if (keep) filtered.Add(r);
@@ -942,12 +942,33 @@ namespace ElAmigosChecker
 
             Action update = delegate {
                 string q = tbFilter.Text.Trim().ToLowerInvariant();
-                lb.ItemsSource = string.IsNullOrEmpty(q)
-                    ? unique.Take(80).ToList()
-                    : unique.Where(kv => kv.Key.ToLowerInvariant().Contains(q)).Take(80).ToList();
+                if (string.IsNullOrEmpty(q))
+                {
+                    lb.ItemsSource = unique.Take(80).ToList();
+                }
+                else
+                {
+                    lb.ItemsSource = unique
+                        .Where(kv => kv.Key.ToLowerInvariant().Contains(q))
+                        .OrderBy(kv => {
+                            string k = kv.Key.ToLowerInvariant();
+                            if (k.StartsWith(q, StringComparison.Ordinal)) return 0;
+                            if (k.IndexOf(" " + q, StringComparison.Ordinal) >= 0) return 1;
+                            return 2;
+                        })
+                        .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                        .Take(80)
+                        .ToList();
+                }
             };
             tbFilter.TextChanged += delegate { update(); };
-            tbFilter.Text = sel.BaseName.Split(' ')[0];
+            string[] nameWords = sel.BaseName.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string initQuery = nameWords.Length > 0 ? nameWords[0] : "";
+            if (nameWords.Length > 1 && (string.Equals(initQuery, "the", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(initQuery, "a", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(initQuery, "an", StringComparison.OrdinalIgnoreCase)))
+                initQuery = nameWords[1];
+            tbFilter.Text = initQuery;
             update();
 
             ((Button)dlg.FindName("btnCancel")).Click += delegate { dlg.DialogResult = false; dlg.Close(); };
@@ -957,15 +978,21 @@ namespace ElAmigosChecker
                 if (sel.IsCustom)
                 {
                     foreach (CustomApp ca in _cfg.customApps)
-                        if (ca.name == sel.BaseName) ca.siteQuery = pickedTitle;
+                        if (string.Equals((ca.name ?? "").Trim(), sel.BaseName, StringComparison.OrdinalIgnoreCase))
+                            ca.siteQuery = pickedTitle;
                 }
                 else
                 {
                     foreach (InstallCopyView c in sel.Copies)
                         if (!string.IsNullOrEmpty(c.RawFolder))
-                            _cfg.aliases[VersionEngine.StripTrailingFolderVersion(c.RawFolder)] = pickedTitle;
+                            _cfg.aliases[VersionEngine.CleanLocalTitle(c.RawFolder)] = pickedTitle;
                     if (!string.IsNullOrEmpty(sel.RawFolderI))
-                        _cfg.aliases[VersionEngine.StripTrailingFolderVersion(sel.RawFolderI)] = pickedTitle;
+                    {
+                        string rawI = (!string.IsNullOrEmpty(sel.IPath) && File.Exists(sel.IPath))
+                            ? (Path.GetFileNameWithoutExtension(sel.RawFolderI) ?? sel.RawFolderI)
+                            : sel.RawFolderI;
+                        _cfg.aliases[VersionEngine.CleanLocalTitle(rawI)] = pickedTitle;
+                    }
                 }
                 TrySaveConfig();
                 dlg.DialogResult = true;
