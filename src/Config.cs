@@ -61,6 +61,24 @@ namespace ElAmigosChecker
             };
         }
 
+        public AppConfig Clone()
+        {
+            AppConfig c = new AppConfig();
+            c.language = language;
+            c.siteUrl = siteUrl;
+            c.installPaths = new List<string>(installPaths);
+            c.installerPaths = new List<string>(installerPaths);
+            c.ignoreFolders = new List<string>(ignoreFolders);
+            c.aliases = new Dictionary<string, string>(aliases, StringComparer.OrdinalIgnoreCase);
+            c.customApps = new List<CustomApp>(customApps.Count);
+            foreach (CustomApp ca in customApps)
+                c.customApps.Add(new CustomApp { name = ca.name, siteQuery = ca.siteQuery, gPath = ca.gPath, iPath = ca.iPath });
+            c.manualVersionsByPc = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in manualVersionsByPc)
+                c.manualVersionsByPc[kv.Key] = new Dictionary<string, string>(kv.Value, StringComparer.OrdinalIgnoreCase);
+            return c;
+        }
+
         public static string PcName()
         {
             string n = Environment.MachineName;

@@ -37,6 +37,8 @@ namespace ElAmigosChecker
         private List<CatalogEntry> _catalog = new List<CatalogEntry>();
         private string _activeFilter = "All";
         private bool _isScanning = false;
+        private bool _rescanPending = false;
+        private int _cfgVersion = 0;
         private DateTime _scanStart;
         private DispatcherTimer _secTimer;
         private bool _isFirstRun;
@@ -184,6 +186,7 @@ namespace ElAmigosChecker
 
         private bool TrySaveConfig()
         {
+            _cfgVersion++;
             try
             {
                 _cfg.Save(_appDir);
@@ -303,10 +306,18 @@ namespace ElAmigosChecker
 
         private void ReloadCacheAndRefreshOnline()
         {
+            if (_isScanning)
+            {
+                _rescanPending = true;
+                return;
+            }
+            AppConfig snap = _cfg.Clone();
+            string snapLang = _lang;
+            int snapVer = _cfgVersion;
             Task.Run(delegate {
-                ScanOutput cached = Scanner.RunScan(_appDir, _cfg, _lang, true, false);
+                ScanOutput cached = Scanner.RunScan(_appDir, snap, snapLang, true, false);
                 _win.Dispatcher.Invoke(new Action(delegate {
-                    if (!_isScanning) ApplyScanOutput(cached);
+                    if (!_isScanning && snapVer == _cfgVersion) ApplyScanOutput(cached);
                 }));
             }).ContinueWith(delegate {
                 _win.Dispatcher.Invoke(new Action(delegate {
@@ -317,16 +328,22 @@ namespace ElAmigosChecker
 
         public void StartScanAsync(bool cacheOnly, bool forceFull)
         {
-            if (_isScanning) return;
+            if (_isScanning)
+            {
+                _rescanPending = true;
+                return;
+            }
             _isScanning = true;
+            _rescanPending = false;
             btnRefresh.IsEnabled = false;
             pbLoading.Visibility = Visibility.Visible;
             _scanStart = DateTime.Now;
             txtSummary.Text = _T["Scanning"] + " (0s)";
             _secTimer.Start();
 
-            AppConfig snap = _cfg;
+            AppConfig snap = _cfg.Clone();
             string snapLang = _lang;
+            int snapVer = _cfgVersion;
             Task.Run(delegate {
                 return Scanner.RunScan(_appDir, snap, snapLang, cacheOnly, forceFull);
             }).ContinueWith(delegate(Task<ScanOutput> t) {
@@ -341,7 +358,13 @@ namespace ElAmigosChecker
                         MessageBox.Show(t.Exception.InnerException != null ? t.Exception.InnerException.Message : t.Exception.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
                     }
-                    ApplyScanOutput(t.Result);
+                    bool stale = (_rescanPending || snapVer != _cfgVersion);
+                    if (!stale) ApplyScanOutput(t.Result);
+                    else
+                    {
+                        _rescanPending = false;
+                        StartScanAsync(true, false);
+                    }
                 }));
             });
         }
