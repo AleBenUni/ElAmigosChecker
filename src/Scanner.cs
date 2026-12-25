@@ -30,22 +30,29 @@ namespace ElAmigosChecker
         private static readonly Regex RxRegEl = new Regex(@"\s*-\s*ElAmigos.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxRegVer = new Regex(@"\s+versione\s+.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        public static Dictionary<string, RegistryEntryInfo> ReadRegistryMap(List<string> activeInstallRoots)
+        public static Dictionary<string, RegistryEntryInfo> ReadRegistryMap(List<string> activeInstallRoots, List<string> extraExactPaths)
         {
             var map = new Dictionary<string, RegistryEntryInfo>(StringComparer.OrdinalIgnoreCase);
             List<string> prefixes = activeInstallRoots
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Select(s => s.TrimEnd('\\').ToLowerInvariant() + "\\")
                 .ToList();
-            if (prefixes.Count == 0) return map;
+            HashSet<string> exacts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (extraExactPaths != null)
+            {
+                foreach (string p in extraExactPaths)
+                    if (!string.IsNullOrWhiteSpace(p)) exacts.Add(p.TrimEnd('\\').ToLowerInvariant());
+            }
+            if (prefixes.Count == 0 && exacts.Count == 0) return map;
 
-            ScanHive(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", false, false, prefixes, map);
-            ScanHive(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", false, true, prefixes, map);
-            ScanHive(RegistryHive.CurrentUser, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", true, false, prefixes, map);
+            ScanHive(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", false, false, prefixes, exacts, map);
+            ScanHive(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", false, true, prefixes, exacts, map);
+            ScanHive(RegistryHive.CurrentUser, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", true, false, prefixes, exacts, map);
+            ScanHive(RegistryHive.CurrentUser, RegistryView.Registry64, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", true, true, prefixes, exacts, map);
             return map;
         }
 
-        private static void ScanHive(RegistryHive hive, RegistryView view, string baseSub, bool isHkcu, bool isWow, List<string> prefixes, Dictionary<string, RegistryEntryInfo> map)
+        private static void ScanHive(RegistryHive hive, RegistryView view, string baseSub, bool isHkcu, bool isWow, List<string> prefixes, HashSet<string> exacts, Dictionary<string, RegistryEntryInfo> map)
         {
             try
             {
@@ -64,19 +71,27 @@ namespace ElAmigosChecker
                                 if (string.IsNullOrWhiteSpace(loc)) continue;
                                 string norm = loc.TrimEnd('\\').ToLowerInvariant();
                                 string normSlash = norm + "\\";
-                                bool matched = false;
-                                foreach (string px in prefixes)
+                                bool matched = exacts.Contains(norm);
+                                if (!matched)
                                 {
-                                    if (normSlash.StartsWith(px, StringComparison.OrdinalIgnoreCase)) { matched = true; break; }
+                                    foreach (string px in prefixes)
+                                    {
+                                        if (normSlash.StartsWith(px, StringComparison.OrdinalIgnoreCase)) { matched = true; break; }
+                                    }
                                 }
                                 if (!matched) continue;
+
+                                string dispVer = ((k.GetValue("DisplayVersion") as string) ?? "").Trim();
+                                RegistryEntryInfo existing;
+                                if (map.TryGetValue(norm, out existing) && !string.IsNullOrEmpty(existing.DisplayVersion) && string.IsNullOrEmpty(dispVer))
+                                    continue;
 
                                 RegistryEntryInfo info = new RegistryEntryInfo();
                                 info.IsHkcu = isHkcu;
                                 info.IsWow6432 = isWow;
                                 info.SubKey = baseSub + "\\" + sub;
                                 info.DisplayName = ((k.GetValue("DisplayName") as string) ?? "").Trim();
-                                info.DisplayVersion = ((k.GetValue("DisplayVersion") as string) ?? "").Trim();
+                                info.DisplayVersion = dispVer;
                                 map[norm] = info;
                             }
                         }
@@ -322,7 +337,11 @@ namespace ElAmigosChecker
             if (cfg.installPaths.Count > 0 && activeInst.Count == 0) warnings.Add(T["WarnNoInstall"]);
             if (cfg.installerPaths.Count > 0 && activeSetup.Count == 0) warnings.Add(T["WarnNoInstaller"]);
 
-            var regMap = ReadRegistryMap(activeInst);
+            List<string> customGPaths = cfg.customApps
+                .Where(c => !string.IsNullOrWhiteSpace(c.gPath) && Directory.Exists(c.gPath))
+                .Select(c => c.gPath)
+                .ToList();
+            var regMap = ReadRegistryMap(activeInst, customGPaths);
             CatalogFetchResult catRes = cacheOnly
                 ? CatalogService.LoadCacheOnly(appDir)
                 : CatalogService.FetchWithEtag(appDir, cfg.siteUrl, forceFull);
@@ -444,17 +463,32 @@ namespace ElAmigosChecker
             foreach (CustomApp ca in cfg.customApps)
             {
                 if (string.IsNullOrWhiteSpace(ca.name)) continue;
-                string k = VersionEngine.NormalizeKey(ca.name);
+                string trimmedName = ca.name.Trim();
+                string k = VersionEngine.NormalizeKey(trimmedName);
                 string sk = string.IsNullOrWhiteSpace(ca.siteQuery) ? k : VersionEngine.NormalizeKey(ca.siteQuery);
-                GameBucket b = new GameBucket { Key = k, Name = ca.name.Trim(), SiteKey = sk, IsCustom = true };
+                GameBucket b;
+                if (!buckets.TryGetValue(k, out b))
+                {
+                    b = new GameBucket { Key = k, Name = trimmedName, SiteKey = sk, IsCustom = true };
+                    buckets[k] = b;
+                }
+                else
+                {
+                    b.Name = trimmedName;
+                    b.SiteKey = sk;
+                    b.IsCustom = true;
+                }
                 if (!string.IsNullOrWhiteSpace(ca.gPath) && Directory.Exists(ca.gPath))
                 {
                     string mk = ca.gPath.TrimEnd('\\').ToLowerInvariant();
-                    string mv = cfg.GetManualVersion(pc, mk, k);
-                    string ver = GetInstalledVersion(ca.gPath, regMap, mv);
-                    RegistryEntryInfo reg;
-                    regMap.TryGetValue(mk, out reg);
-                    b.Copies.Add(BuildCopyView(b.Name, ca.gPath, mk, "", ver, reg));
+                    if (!b.Copies.Any(c => string.Equals(c.ManualKey, mk, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        string mv = cfg.GetManualVersion(pc, mk, k);
+                        string ver = GetInstalledVersion(ca.gPath, regMap, mv);
+                        RegistryEntryInfo reg;
+                        regMap.TryGetValue(mk, out reg);
+                        b.Copies.Add(BuildCopyView(b.Name, ca.gPath, mk, "", ver, reg));
+                    }
                 }
                 if (!string.IsNullOrWhiteSpace(ca.iPath))
                 {
@@ -462,7 +496,6 @@ namespace ElAmigosChecker
                     b.InstallerVer = GetInstallerVersion(ca.iPath);
                     b.InstallerCount = 1;
                 }
-                buckets[k] = b;
             }
 
             List<GameRow> rows = new List<GameRow>(buckets.Count);
