@@ -1032,8 +1032,9 @@ namespace ElAmigosChecker
             ((Button)dlg.FindName("btnClose")).Content = _T["DlgClose"];
 
             ListBox lb = (ListBox)dlg.FindName("lbHidden");
+            HashSet<string> sysDefaults = new HashSet<string>(AppConfig.DefaultIgnoreFolders(), StringComparer.OrdinalIgnoreCase);
             lb.ItemsSource = _cfg.ignoreFolders
-                .Where(f => !string.Equals(f, "$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase) && !string.Equals(f, "System Volume Information", StringComparison.OrdinalIgnoreCase))
+                .Where(f => !sysDefaults.Contains(f))
                 .OrderBy(f => f).ToList();
 
             ((Button)dlg.FindName("btnClose")).Click += delegate { dlg.Close(); };
@@ -1058,7 +1059,7 @@ namespace ElAmigosChecker
 
             if (sel.IsCustom)
             {
-                _cfg.customApps.RemoveAll(c => c.name == sel.BaseName);
+                _cfg.customApps.RemoveAll(c => string.Equals((c.name ?? "").Trim(), sel.BaseName, StringComparison.OrdinalIgnoreCase));
             }
             else
             {
