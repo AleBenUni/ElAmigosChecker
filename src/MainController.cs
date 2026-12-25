@@ -36,6 +36,8 @@ namespace ElAmigosChecker
         private List<GameRow> _allRows = new List<GameRow>();
         private List<CatalogEntry> _catalog = new List<CatalogEntry>();
         private string _activeFilter = "All";
+        private string _sortMember = "";
+        private ListSortDirection _sortDir = ListSortDirection.Ascending;
         private bool _isScanning = false;
         private bool _rescanPending = false;
         private int _cfgVersion = 0;
@@ -237,6 +239,19 @@ namespace ElAmigosChecker
 
             dgGames.SelectionChanged += delegate { UpdateSelectionUi(); };
             dgGames.MouseDoubleClick += delegate { ShowDetailsSelected(); };
+            dgGames.Sorting += delegate(object s, DataGridSortingEventArgs e) {
+                e.Handled = true;
+                string member = e.Column.SortMemberPath ?? "";
+                if (string.IsNullOrEmpty(member)) return;
+                if (_sortMember == member)
+                    _sortDir = (_sortDir == ListSortDirection.Ascending) ? ListSortDirection.Descending : ListSortDirection.Ascending;
+                else
+                {
+                    _sortMember = member;
+                    _sortDir = ListSortDirection.Ascending;
+                }
+                ApplyFilter();
+            };
             dgGames.PreviewKeyDown += delegate(object s, KeyEventArgs e) {
                 if (e.Key == Key.Return && dgGames.SelectedItem != null) { e.Handled = true; ShowDetailsSelected(); }
             };
@@ -516,7 +531,55 @@ namespace ElAmigosChecker
                     keep = (r.Code == StatusCode.UpToDate || r.Code == StatusCode.UpToDateInstallOnly || r.Code == StatusCode.UpToDateOldInst);
                 if (keep) filtered.Add(r);
             }
+            if (!string.IsNullOrEmpty(_sortMember))
+            {
+                int mult = (_sortDir == ListSortDirection.Ascending) ? 1 : -1;
+                filtered.Sort((a, b) => mult * CompareRows(a, b, _sortMember));
+            }
             dgGames.ItemsSource = filtered;
+            foreach (DataGridColumn col in dgGames.Columns)
+            {
+                if (!string.IsNullOrEmpty(_sortMember) && col.SortMemberPath == _sortMember)
+                    col.SortDirection = _sortDir;
+                else
+                    col.SortDirection = null;
+            }
+        }
+
+        private static string CleanSortVer(string v)
+        {
+            if (string.IsNullOrWhiteSpace(v) || v == "-") return "";
+            string s = v.Replace("[Hypervisor]", "").Trim();
+            int slash = s.IndexOf('/');
+            if (slash >= 0) s = s.Substring(0, slash).Trim();
+            return s;
+        }
+
+        private static int CompareRows(GameRow a, GameRow b, string member)
+        {
+            int cmp;
+            switch (member)
+            {
+                case "InstallataG":
+                    cmp = VersionEngine.Compare(CleanSortVer(a.InstallataG), CleanSortVer(b.InstallataG));
+                    break;
+                case "Registro":
+                    cmp = VersionEngine.Compare(CleanSortVer(a.Registro), CleanSortVer(b.Registro));
+                    break;
+                case "InstallerI":
+                    cmp = VersionEngine.Compare(CleanSortVer(a.InstallerI), CleanSortVer(b.InstallerI));
+                    break;
+                case "Online":
+                    cmp = VersionEngine.Compare(CleanSortVer(a.Online), CleanSortVer(b.Online));
+                    break;
+                case "Priority":
+                    cmp = a.Priority.CompareTo(b.Priority);
+                    break;
+                default:
+                    cmp = string.Compare(a.BaseName, b.BaseName, StringComparison.OrdinalIgnoreCase);
+                    break;
+            }
+            return cmp != 0 ? cmp : string.Compare(a.BaseName, b.BaseName, StringComparison.OrdinalIgnoreCase);
         }
 
         private void UpdateSelectionUi()
