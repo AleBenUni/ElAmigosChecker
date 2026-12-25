@@ -118,6 +118,7 @@ namespace ElAmigosChecker
                             ico.Handle,
                             Int32Rect.Empty,
                             BitmapSizeOptions.FromEmptyOptions());
+                        if (_appIcon.CanFreeze) _appIcon.Freeze();
                         _win.Icon = _appIcon;
                         if (imgTitleIcon != null) imgTitleIcon.Source = _appIcon;
                     }
@@ -210,6 +211,7 @@ namespace ElAmigosChecker
                 _win.WindowState = (_win.WindowState == WindowState.Maximized) ? WindowState.Normal : WindowState.Maximized;
             };
             btnWinClose.Click += delegate { _win.Close(); };
+            _win.Closed += delegate { _secTimer.Stop(); };
             _win.StateChanged += delegate {
                 bool isMax = (_win.WindowState == WindowState.Maximized);
                 bdRoot.Padding = isMax ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
@@ -785,7 +787,8 @@ namespace ElAmigosChecker
             Task.Run(delegate {
                 return CatalogService.FetchReleaseDetails(url);
             }).ContinueWith(delegate(Task<string> t) {
-                dlg.Dispatcher.Invoke(new Action(delegate {
+                dlg.Dispatcher.BeginInvoke(new Action(delegate {
+                    if (!dlg.IsVisible) return;
                     tb.Text = t.IsFaulted ? (t.Exception.InnerException != null ? t.Exception.InnerException.Message : t.Exception.Message) : t.Result;
                 }));
             });
