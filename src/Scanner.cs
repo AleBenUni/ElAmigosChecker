@@ -101,8 +101,11 @@ namespace ElAmigosChecker
                     List<string> vers = new List<string>(xxh.Length);
                     foreach (FileInfo f in xxh)
                     {
-                        string stem = Path.GetFileNameWithoutExtension(f.Name) ?? "";
-                        vers.Add(stem.TrimStart('v', 'V'));
+                        string stem = (Path.GetFileNameWithoutExtension(f.Name) ?? "").Trim();
+                        if (stem.Length >= 2 && (stem[0] == 'v' || stem[0] == 'V') && char.IsDigit(stem[1]))
+                            stem = stem.Substring(1);
+                        if (stem.Length > 0 && char.IsDigit(stem[0]))
+                            vers.Add(stem);
                     }
                     string best = VersionEngine.MaxVersion(vers, true);
                     if (!string.IsNullOrEmpty(best)) return best;
