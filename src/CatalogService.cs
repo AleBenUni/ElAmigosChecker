@@ -35,6 +35,17 @@ namespace ElAmigosChecker
         private static readonly Regex RxSuffixWords = new Regex(@"\s+Hypervisor\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxSlugMulti = new Regex(@"_MULTi\d+.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxSlugEl = new Regex(@"__?ElAmigos.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxDetailH2 = new Regex(@"<h2[^>]*>(.*?)</h2>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        private static readonly Regex RxDetailH3 = new Regex(@"<h3[^>]*>(.*?)</h3>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        private static readonly Regex RxDetailUpdateH2 = new Regex(@"\bupdate\s+[vV]?[0-9]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxDetailUpdateRange = new Regex(@"\bupdate\s+[vV]?[0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?\s*-\s*[vV]?([0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxDetailUpdateSingle = new Regex(@"\bupdate\s+[vV]?([0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxDetailUpdatedH3 = new Regex(@"\bupdated\s+(?:to\s+(?:version|build|v(?=\d))?\s*|till\s+|until\s+)[vV]?([0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxDetailParen = new Regex(@"\(\s*(?:(?:version|build)\s+)?[vV]?([0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)\s*\)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxMonthYearOnly = new Regex(@"^(?:0?[1-9]|1[0-2])\.(?:19|20)\d{2}$", RegexOptions.Compiled);
+        private static readonly Regex RxFullDate = new Regex(@"^\d{2}\.\d{2}\.\d{4}(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxDottedVer = new Regex(@"^\d+(?:\.[0-9A-Za-z]+)+(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxBuildIdNum = new Regex(@"^\d{5,}(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public static bool IsSafeHttpUrl(string url)
         {
@@ -134,8 +145,13 @@ namespace ElAmigosChecker
         {
             string savedAt, etag, lastMod;
             bool needsSchemaRefresh;
-            List<CatalogEntry> cached = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh);
+            Dictionary<string, DetailCacheEntry> detailCache;
+            List<CatalogEntry> cached = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh, out detailCache);
             CatalogFetchResult res = new CatalogFetchResult();
+            res.DetailCache = detailCache ?? new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase);
+            res.SavedAt = savedAt ?? "";
+            res.Etag = etag ?? "";
+            res.LastModified = lastMod ?? "";
             if (cached != null)
             {
                 res.Items = cached;
@@ -155,7 +171,9 @@ namespace ElAmigosChecker
         {
             string savedAt, etag, lastMod;
             bool needsSchemaRefresh;
-            List<CatalogEntry> existing = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh);
+            Dictionary<string, DetailCacheEntry> detailCache;
+            List<CatalogEntry> existing = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh, out detailCache);
+            if (detailCache == null) detailCache = new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase);
 
             try
             {
@@ -178,7 +196,10 @@ namespace ElAmigosChecker
                 {
                     if (resp.StatusCode == HttpStatusCode.NotModified && existing != null)
                     {
-                        return new CatalogFetchResult { Items = existing, Source = CatalogSource.NotModified304, Warning = "" };
+                        return new CatalogFetchResult {
+                            Items = existing, Source = CatalogSource.NotModified304, Warning = "",
+                            DetailCache = detailCache, SavedAt = savedAt, Etag = etag, LastModified = lastMod
+                        };
                     }
                     string newEtag = resp.Headers["ETag"] ?? "";
                     string newLm = resp.Headers["Last-Modified"] ?? "";
@@ -190,14 +211,19 @@ namespace ElAmigosChecker
                     List<CatalogEntry> parsed = ParseHtml(html, siteUrl);
                     if (parsed.Count == 0)
                     {
-                        CatalogFetchResult fb = Fallback(existing, savedAt);
+                        CatalogFetchResult fb = Fallback(existing, savedAt, etag, lastMod, detailCache);
                         fb.Warning = string.IsNullOrEmpty(fb.Warning)
                             ? "Empty catalog response (kept cache)"
                             : (fb.Warning + " (empty response)");
                         return fb;
                     }
-                    WriteCacheFile(appDir, parsed, newEtag, newLm);
-                    return new CatalogFetchResult { Items = parsed, Source = CatalogSource.Online, Warning = "" };
+                    Dictionary<string, DetailCacheEntry> prunedDetails = PruneDetailCache(detailCache, parsed);
+                    string newSavedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+                    WriteCacheFile(appDir, parsed, newEtag, newLm, newSavedAt, prunedDetails);
+                    return new CatalogFetchResult {
+                        Items = parsed, Source = CatalogSource.Online, Warning = "",
+                        DetailCache = prunedDetails, SavedAt = newSavedAt, Etag = newEtag, LastModified = newLm
+                    };
                 }
             }
             catch (WebException wex)
@@ -205,32 +231,77 @@ namespace ElAmigosChecker
                 HttpWebResponse httpResp = wex.Response as HttpWebResponse;
                 if (httpResp != null && httpResp.StatusCode == HttpStatusCode.NotModified && existing != null)
                 {
-                    return new CatalogFetchResult { Items = existing, Source = CatalogSource.NotModified304, Warning = "" };
+                    return new CatalogFetchResult {
+                        Items = existing, Source = CatalogSource.NotModified304, Warning = "",
+                        DetailCache = detailCache, SavedAt = savedAt, Etag = etag, LastModified = lastMod
+                    };
                 }
-                return Fallback(existing, savedAt);
+                return Fallback(existing, savedAt, etag, lastMod, detailCache);
             }
             catch
             {
-                return Fallback(existing, savedAt);
+                return Fallback(existing, savedAt, etag, lastMod, detailCache);
             }
         }
 
-        private static CatalogFetchResult Fallback(List<CatalogEntry> existing, string savedAt)
+        private static CatalogFetchResult Fallback(List<CatalogEntry> existing, string savedAt, string etag, string lastMod, Dictionary<string, DetailCacheEntry> detailCache)
         {
             if (existing != null && existing.Count > 0)
             {
                 return new CatalogFetchResult {
                     Items = existing,
                     Source = CatalogSource.Cache,
-                    Warning = string.IsNullOrEmpty(savedAt) ? "Offline (cache)" : ("Offline (cache " + savedAt + ")")
+                    Warning = string.IsNullOrEmpty(savedAt) ? "Offline (cache)" : ("Offline (cache " + savedAt + ")"),
+                    DetailCache = detailCache ?? new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase),
+                    SavedAt = savedAt ?? "",
+                    Etag = etag ?? "",
+                    LastModified = lastMod ?? ""
                 };
             }
-            return new CatalogFetchResult { Items = new List<CatalogEntry>(), Source = CatalogSource.Offline, Warning = "Offline" };
+            return new CatalogFetchResult {
+                Items = new List<CatalogEntry>(),
+                Source = CatalogSource.Offline,
+                Warning = "Offline",
+                DetailCache = detailCache ?? new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase),
+                SavedAt = "",
+                Etag = "",
+                LastModified = ""
+            };
         }
 
-        private static List<CatalogEntry> ReadCacheFile(string appDir, out string savedAt, out string etag, out string lastMod, out bool needsSchemaRefresh)
+        private static Dictionary<string, DetailCacheEntry> PruneDetailCache(Dictionary<string, DetailCacheEntry> oldCache, List<CatalogEntry> items)
+        {
+            var next = new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase);
+            if (oldCache == null || oldCache.Count == 0 || items == null) return next;
+            var rawByUrl = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (CatalogEntry ce in items)
+                if (!string.IsNullOrEmpty(ce.Url)) rawByUrl[ce.Url] = ce.RawTitle ?? "";
+            foreach (var kv in oldCache)
+            {
+                string curRaw;
+                if (rawByUrl.TryGetValue(kv.Key, out curRaw) && kv.Value != null && string.Equals(kv.Value.RawTitle ?? "", curRaw, StringComparison.Ordinal))
+                    next[kv.Key] = kv.Value;
+            }
+            return next;
+        }
+
+        public static void SaveCacheSnapshot(string appDir, CatalogFetchResult catRes)
+        {
+            if (catRes == null || catRes.Items == null || catRes.Items.Count == 0) return;
+            string savedAt = string.IsNullOrEmpty(catRes.SavedAt) ? DateTime.Now.ToString("dd/MM/yyyy HH:mm") : catRes.SavedAt;
+            WriteCacheFile(appDir, catRes.Items, catRes.Etag, catRes.LastModified, savedAt, catRes.DetailCache);
+        }
+
+        private static List<CatalogEntry> ReadCacheFile(
+            string appDir,
+            out string savedAt,
+            out string etag,
+            out string lastMod,
+            out bool needsSchemaRefresh,
+            out Dictionary<string, DetailCacheEntry> detailCache)
         {
             savedAt = ""; etag = ""; lastMod = ""; needsSchemaRefresh = true;
+            detailCache = new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase);
             string p = Path.Combine(appDir, "site_cache.json");
             if (!File.Exists(p)) return null;
             try
@@ -253,6 +324,31 @@ namespace ElAmigosChecker
 
                 if (root.ContainsKey("etag") && root["etag"] != null) etag = root["etag"].ToString();
                 if (root.ContainsKey("last_modified") && root["last_modified"] != null) lastMod = root["last_modified"].ToString();
+
+                if (root.ContainsKey("detail_cache"))
+                {
+                    var dcMap = root["detail_cache"] as Dictionary<string, object>;
+                    if (dcMap != null)
+                    {
+                        foreach (var kv in dcMap)
+                        {
+                            var d = kv.Value as Dictionary<string, object>;
+                            if (d == null) continue;
+                            DetailCacheEntry dce = new DetailCacheEntry();
+                            dce.RawTitle = GetStr(d, "raw_title", "RawTitle");
+                            dce.Versions = new List<string>();
+                            if (d.ContainsKey("versions"))
+                            {
+                                IEnumerable vArr = d["versions"] as IEnumerable;
+                                if (vArr != null)
+                                    foreach (object vo in vArr)
+                                        if (vo != null && !string.IsNullOrWhiteSpace(vo.ToString()))
+                                            dce.Versions.Add(vo.ToString().Trim());
+                            }
+                            detailCache[kv.Key] = dce;
+                        }
+                    }
+                }
 
                 object itemsObj = root.ContainsKey("items") ? root["items"] : (root.ContainsKey("Items") ? root["Items"] : null);
                 IEnumerable arr = itemsObj as IEnumerable;
@@ -291,13 +387,15 @@ namespace ElAmigosChecker
             return "";
         }
 
-        private static void WriteCacheFile(string appDir, List<CatalogEntry> items, string etag, string lastMod)
+        private static void WriteCacheFile(string appDir, List<CatalogEntry> items, string etag, string lastMod, string savedAt, Dictionary<string, DetailCacheEntry> detailCache)
         {
+            string target = Path.Combine(appDir, "site_cache.json");
+            string tmp = target + ".tmp";
             try
             {
                 var root = new Dictionary<string, object>();
                 root["schema_version"] = CacheSchemaVersion;
-                root["saved_at"] = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+                root["saved_at"] = string.IsNullOrEmpty(savedAt) ? DateTime.Now.ToString("dd/MM/yyyy HH:mm") : savedAt;
                 root["etag"] = etag ?? "";
                 root["last_modified"] = lastMod ?? "";
                 var arr = new List<Dictionary<string, object>>(items.Count);
@@ -315,11 +413,135 @@ namespace ElAmigosChecker
                     arr.Add(d);
                 }
                 root["items"] = arr;
+                var dcOut = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                if (detailCache != null)
+                {
+                    foreach (var kv in detailCache)
+                    {
+                        if (kv.Value == null) continue;
+                        var dd = new Dictionary<string, object>();
+                        dd["raw_title"] = kv.Value.RawTitle ?? "";
+                        dd["versions"] = kv.Value.Versions ?? new List<string>();
+                        dcOut[kv.Key] = dd;
+                    }
+                }
+                root["detail_cache"] = dcOut;
                 JavaScriptSerializer jss = new JavaScriptSerializer();
                 jss.MaxJsonLength = int.MaxValue;
-                File.WriteAllText(Path.Combine(appDir, "site_cache.json"), jss.Serialize(root), new UTF8Encoding(false));
+                File.WriteAllText(tmp, jss.Serialize(root), new UTF8Encoding(false));
+                File.Copy(tmp, target, true);
             }
             catch { }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            }
+        }
+
+        private static bool IsValidDetailCandidate(string raw, bool allowBareBuildId)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            string s = raw.Trim();
+            if (RxMonthYearOnly.IsMatch(s)) return false;
+            if (RxFullDate.IsMatch(s))
+            {
+                var pv = VersionEngine.Parse(s);
+                return pv != null && pv.IsDate;
+            }
+            if (RxDottedVer.IsMatch(s)) return true;
+            if (allowBareBuildId && RxBuildIdNum.IsMatch(s)) return true;
+            return false;
+        }
+
+        private static void AddUniqueCandidate(List<string> list, string raw, bool allowBareBuildId)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            string s = raw.Trim().TrimEnd('.', ',', ';');
+            if (s.Length >= 2 && (s[0] == 'v' || s[0] == 'V') && char.IsDigit(s[1]))
+                s = s.Substring(1);
+            if (!IsValidDetailCandidate(s, allowBareBuildId)) return;
+            foreach (string ex in list)
+                if (string.Equals(ex, s, StringComparison.OrdinalIgnoreCase)) return;
+            list.Add(s);
+        }
+
+        public static List<string> ParseDetailVersions(string html)
+        {
+            List<string> res = new List<string>();
+            if (string.IsNullOrWhiteSpace(html)) return res;
+
+            Match bm = Regex.Match(html, @"(?is)<body[^>]*>(.*?)</body>");
+            string body = bm.Success ? bm.Groups[1].Value : html;
+
+            // 1. Check for separate update <h2> blocks. If present, NEVER read the base ISO <h3>.
+            List<string> updateH2s = new List<string>();
+            foreach (Match m in RxDetailH2.Matches(body))
+            {
+                string txt = WebUtility.HtmlDecode(RxHtml.Replace(m.Groups[1].Value, "")).Trim();
+                if (RxDetailUpdateH2.IsMatch(txt))
+                    updateH2s.Add(txt);
+            }
+
+            if (updateH2s.Count > 0)
+            {
+                string latest = updateH2s[updateH2s.Count - 1];
+                Match mr = RxDetailUpdateRange.Match(latest);
+                if (mr.Success)
+                {
+                    AddUniqueCandidate(res, mr.Groups[1].Value, true);
+                }
+                else
+                {
+                    Match ms = RxDetailUpdateSingle.Match(latest);
+                    if (ms.Success) AddUniqueCandidate(res, ms.Groups[1].Value, true);
+                }
+                foreach (Match mp in RxDetailParen.Matches(latest))
+                {
+                    bool hasBuildKw = mp.Value.IndexOf("build", StringComparison.OrdinalIgnoreCase) >= 0;
+                    AddUniqueCandidate(res, mp.Groups[1].Value, hasBuildKw);
+                }
+                return res;
+            }
+
+            // 2. Otherwise inspect ONLY the first descriptive <h3> containing "Updated ..." (ignore <p> tags completely).
+            foreach (Match m in RxDetailH3.Matches(body))
+            {
+                string txt = WebUtility.HtmlDecode(RxHtml.Replace(m.Groups[1].Value, "")).Trim();
+                if (txt.StartsWith("Upload size", StringComparison.OrdinalIgnoreCase)) break;
+                Match mu = RxDetailUpdatedH3.Match(txt);
+                if (!mu.Success) continue;
+
+                bool hasBuildKw = mu.Value.IndexOf("build", StringComparison.OrdinalIgnoreCase) >= 0;
+                AddUniqueCandidate(res, mu.Groups[1].Value, hasBuildKw);
+
+                string tail = txt.Substring(mu.Index + mu.Length);
+                int semi = tail.IndexOf(';');
+                if (semi >= 0) tail = tail.Substring(0, semi);
+                foreach (Match mp in RxDetailParen.Matches(tail))
+                {
+                    bool pBuildKw = mp.Value.IndexOf("build", StringComparison.OrdinalIgnoreCase) >= 0;
+                    AddUniqueCandidate(res, mp.Groups[1].Value, pBuildKw);
+                }
+                break;
+            }
+
+            return res;
+        }
+
+        public static List<string> FetchDetailVersions(string url)
+        {
+            if (!IsSafeHttpUrl(url)) return new List<string>();
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+            req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            req.Timeout = 10000;
+            req.ReadWriteTimeout = 10000;
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+            {
+                string html = sr.ReadToEnd();
+                return ParseDetailVersions(html);
+            }
         }
 
         public static string FetchReleaseDetails(string url)

@@ -228,6 +228,102 @@ namespace ElAmigosChecker
                     Assert(!string.IsNullOrWhiteSpace(I18n.StatusLabel(sc, "it")) && !string.IsNullOrWhiteSpace(I18n.StatusLabel(sc, "en")), "I18n StatusLabel non-empty for " + sc);
                 }
 
+                // 10. Sequel & Roman<->Arabic matching (single digits, base vs sequel, I/V/X leading guards)
+                string sequelHtml =
+                    "<h3>Winter Resort Simulator Season 2 [Update 1.2.4] ElAmigos <a href=\"Winter_Resort_Simulator_Season_2.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Cities Skylines Deluxe Edition [Update 1.21.2.F5] ElAmigos <a href=\"Cities_Skylines.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Cities Skylines II Ultimate Edition [Update 1.7.0.F1] ElAmigos <a href=\"Cities_Skylines_II.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Jurassic World Evolution 3 Deluxe Edition [Update 1.6.3] ElAmigos <a href=\"JWE3.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Grand Theft Auto ElAmigos <a href=\"GTA1.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Grand Theft Auto V [Update 1.72] ElAmigos <a href=\"GTAV.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Dark Souls III Deluxe Edition [Update 1.15.2] ElAmigos <a href=\"DS3.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Mafia II [Update 5] ElAmigos <a href=\"Mafia2.html\">DOWNLOAD</a></h3>" +
+                    "<h3>I Am Alive ElAmigos <a href=\"I_Am_Alive.html\">DOWNLOAD</a></h3>" +
+                    "<h3>V Rising [Update 1.1] ElAmigos <a href=\"V_Rising.html\">DOWNLOAD</a></h3>" +
+                    "<h3>X Rebirth [Update 4.3] ElAmigos <a href=\"X_Rebirth.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Europa Universalis V Premium Edition [Update 1.0] ElAmigos <a href=\"EU5.html\">DOWNLOAD</a></h3>";
+                List<CatalogEntry> seqCat = CatalogService.ParseHtml(sequelHtml, "https://elamigos.site/");
+                var sExact = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
+                var sSite = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
+                var sSlug = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
+                foreach (var ce in seqCat)
+                {
+                    if (!string.IsNullOrEmpty(ce.ExactKey)) sExact[ce.ExactKey] = ce;
+                    if (!string.IsNullOrEmpty(ce.Key)) sSite[ce.Key] = ce;
+                    if (!string.IsNullOrEmpty(ce.SlugKey)) sSlug[ce.SlugKey] = ce;
+                }
+                Assert(Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Winter Resort Simulator 3"), "Winter Resort Simulator 3", "", sExact, sSite, sSlug, seqCat) == null, "Sequel 3 does not match Season 2");
+                Assert(Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Jurassic World Evolution"), "Jurassic World Evolution", "", sExact, sSite, sSlug, seqCat) == null, "Base game without number does not match sequel 3");
+                Assert(Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Europa Universalis"), "Europa Universalis", "", sExact, sSite, sSlug, seqCat) == null, "Base game does not match Roman V sequel");
+                CatalogEntry cs2 = Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Cities Skylines 2"), "Cities Skylines 2", "", sExact, sSite, sSlug, seqCat);
+                Assert(cs2 != null && cs2.Title == "Cities Skylines II Ultimate Edition", "Arabic 2 matches Roman II (not base game)");
+                CatalogEntry gta5 = Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Grand Theft Auto 5"), "Grand Theft Auto 5", "", sExact, sSite, sSlug, seqCat);
+                Assert(gta5 != null && gta5.Title == "Grand Theft Auto V", "Arabic 5 matches Roman V (not base GTA)");
+                Assert(Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Grand Theft Auto 6"), "Grand Theft Auto 6", "", sExact, sSite, sSlug, seqCat) == null, "Non-existent GTA 6 does not match base GTA");
+                CatalogEntry ds3 = Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Dark Souls 3"), "Dark Souls 3", "", sExact, sSite, sSlug, seqCat);
+                Assert(ds3 != null && ds3.Title == "Dark Souls III Deluxe Edition", "Arabic 3 matches Roman III");
+                CatalogEntry mafia2 = Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Mafia 2"), "Mafia 2", "", sExact, sSite, sSlug, seqCat);
+                Assert(mafia2 != null && mafia2.Title == "Mafia II", "Mafia 2 matches Mafia II");
+                Assert(Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("5 Rising"), "5 Rising", "", sExact, sSite, sSlug, seqCat) == null, "Leading V in V Rising is not treated as 5");
+                Assert(Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("10 Rebirth"), "10 Rebirth", "", sExact, sSite, sSlug, seqCat) == null, "Leading X in X Rebirth is not treated as 10");
+                Assert(Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("1 Am Alive"), "1 Am Alive", "", sExact, sSite, sSlug, seqCat) == null, "Leading I in I Am Alive is not treated as 1");
+
+                // 11. Detail page HTML version extraction (all 3 real-world traps) & PickDetailVersion
+                string fs19Detail = "<body><h2>Farming Simulator 19 Platinum Edition (2018), 8.03GB</h2><h3>ElAmigos release, game is already cracked. Updated till 16.03.2021 (v1.7.1.0).</h3></body>";
+                List<string> fs19Vers = CatalogService.ParseDetailVersions(fs19Detail);
+                Assert(fs19Vers.Contains("16.03.2021") && fs19Vers.Contains("1.7.1.0"), "Detail parser extracts date + v-semver (FS19)");
+                Assert(Scanner.PickDetailVersion(fs19Vers, "16.03.2021", "1.7.1.0") == "1.7.1.0", "PickDetailVersion resolves format mismatch to compatible semver");
+
+                string f1Detail = "<body><h2>F1 Manager 2024 Deluxe Edition *Hypervisor* (2024), 15.01GB</h2><h3>ElAmigos release. Updated to version 1.11 (25.02.2025); 4 DLC are included.</h3></body>";
+                List<string> f1Vers = CatalogService.ParseDetailVersions(f1Detail);
+                Assert(f1Vers.Contains("1.11") && f1Vers.Contains("25.02.2025"), "Detail parser extracts semver + date (F1 Manager 2024)");
+                Assert(Scanner.PickDetailVersion(f1Vers, "", "") == "1.11", "PickDetailVersion prefers semver when homepage has no version tag");
+
+                // Trap 1: separate update <h2> must override base ISO <h3>
+                string swsDetail = "<body><h2>Star Wars Squadrons (2020), 26.78GB</h2><h3>ElAmigos release. Updated to version 1.0.10.39591 (10.2021).</h3><h2>Star Wars Squadrons update 17.12.2026 &amp; crack (by Codex/Rune), 159MB</h2></body>";
+                List<string> swsVers = CatalogService.ParseDetailVersions(swsDetail);
+                Assert(swsVers.Count == 1 && swsVers[0] == "17.12.2026", "Separate update <h2> ignores stale base ISO <h3>");
+
+                string aotDetail = "<body><h2>Attack on Titan 3 Deluxe Edition (2026), 61.25GB</h2><h3>ElAmigos release. Updated to version 01.02.00 (07.12.2026); 7 DLC.</h3><h2>Attack on Titan 3 update 01.02.00 - 01.04.00 (22.12.2026) &amp; crack, 432MB</h2></body>";
+                List<string> aotVers = CatalogService.ParseDetailVersions(aotDetail);
+                Assert(aotVers.Contains("01.04.00") && aotVers.Contains("22.12.2026") && !aotVers.Contains("01.02.00"), "Separate update <h2> range extracts target ver + date");
+
+                // Trap 2: ignore <p> PC port version
+                string luigiDetail = "<body><h2>Luigis Mansion 3 *PC Recompiled* (2019), 6.16GB</h2><h3>ElAmigos release. Updated to version 1.4.0.</h3><p>Release is using PC port v0.4.2 by Zexyen.</p></body>";
+                List<string> luigiVers = CatalogService.ParseDetailVersions(luigiDetail);
+                Assert(luigiVers.Count == 1 && luigiVers[0] == "1.4.0", "Detail parser ignores <p> port version");
+
+                // Trap 3: reject MM.yyyy partial date & no-version page
+                string partialDateDetail = "<body><h2>Game (2020), 10GB</h2><h3>ElAmigos release. Updated to version 1.0.10 (10.2021).</h3></body>";
+                List<string> pdVers = CatalogService.ParseDetailVersions(partialDateDetail);
+                Assert(pdVers.Count == 1 && pdVers[0] == "1.0.10", "Detail parser rejects partial MM.yyyy date");
+                string monopolyDetail = "<body><h2>Monopoly Plus (2017), 0.59GB</h2><h3>ElAmigos release, game is already cracked after installation (crack by Steampunks).</h3></body>";
+                Assert(CatalogService.ParseDetailVersions(monopolyDetail).Count == 0, "Detail parser returns empty for Monopoly Plus");
+
+                // Detail cache persistence round-trip in site_cache.json
+                string dcTmp = Path.Combine(Path.GetTempPath(), "ElAmigosChecker_DetailCache_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dcTmp);
+                try
+                {
+                    var snap = new CatalogFetchResult {
+                        Items = seqCat,
+                        Source = CatalogSource.Online,
+                        SavedAt = "25/12/2026 12:00",
+                        Etag = "\"e1\"",
+                        LastModified = "",
+                        DetailCache = new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase) {
+                            { "https://elamigos.site/fs19.html", new DetailCacheEntry { RawTitle = "Farming Simulator 19 ElAmigos [Build 16.03.2021]", Versions = new List<string> { "16.03.2021", "1.7.1.0" } } }
+                        }
+                    };
+                    CatalogService.SaveCacheSnapshot(dcTmp, snap);
+                    CatalogFetchResult loaded = CatalogService.LoadCacheOnly(dcTmp);
+                    Assert(loaded.DetailCache != null && loaded.DetailCache.ContainsKey("https://elamigos.site/fs19.html") && loaded.DetailCache["https://elamigos.site/fs19.html"].Versions.Contains("1.7.1.0"), "Detail cache persists in site_cache.json");
+                }
+                finally
+                {
+                    try { Directory.Delete(dcTmp, true); } catch { }
+                }
+
                 // Instantiate real WPF MainController, switch languages, test pills, and render visual tree!
                 MainController ctrl = new MainController(appDir);
                 ctrl.ApplyLanguage("en");

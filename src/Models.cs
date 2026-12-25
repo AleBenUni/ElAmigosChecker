@@ -79,11 +79,21 @@ namespace ElAmigosChecker
         public string Url;
     }
 
+    public class DetailCacheEntry
+    {
+        public string RawTitle;
+        public List<string> Versions;
+    }
+
     public class CatalogFetchResult
     {
         public List<CatalogEntry> Items;
         public CatalogSource Source;
         public string Warning;
+        public Dictionary<string, DetailCacheEntry> DetailCache;
+        public string SavedAt;
+        public string Etag;
+        public string LastModified;
     }
 
 

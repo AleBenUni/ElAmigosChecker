@@ -253,22 +253,25 @@ namespace ElAmigosChecker
             List<string> qTokens = Tokenize(strippedDisp.Length > 0 ? strippedDisp : displayName);
             if (qTokens.Count >= 2)
             {
-                string firstTok = qTokens[0];
+                HashSet<string> qNums = ExtractNumericTokens(qTokens);
+                string anchorTok = PickAnchorToken(qTokens);
                 CatalogEntry best = null;
                 double bestScore = 0.0;
                 foreach (CatalogEntry entry in catalog)
                 {
                     string entryClean = VersionEngine.StripEditionName(entry.Title);
-                    if (entryClean.IndexOf(firstTok, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (!string.IsNullOrEmpty(anchorTok) && entryClean.IndexOf(anchorTok, StringComparison.OrdinalIgnoreCase) < 0) continue;
                     List<string> cTokens = Tokenize(entryClean);
                     if (cTokens.Count == 0) continue;
+                    HashSet<string> cNums = ExtractNumericTokens(cTokens);
+                    if (!qNums.SetEquals(cNums)) continue;
                     int common = 0;
                     foreach (string qt in qTokens)
                         if (cTokens.Contains(qt)) common++;
                     if (common == qTokens.Count)
                     {
                         double score = (double)common / (double)cTokens.Count;
-                        if (score >= 0.75 && score > bestScore)
+                        if (score >= 0.75 && (score > bestScore || (Math.Abs(score - bestScore) < 1e-9 && best != null && VersionEngine.Compare(entry.Version, best.Version) > 0)))
                         {
                             bestScore = score;
                             best = entry;
@@ -280,6 +283,56 @@ namespace ElAmigosChecker
             return null;
         }
 
+        private static bool IsAllDigits(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            for (int i = 0; i < s.Length; i++)
+                if (s[i] < '0' || s[i] > '9') return false;
+            return true;
+        }
+
+        private static string TryRomanToArabic(string tok, int wordIdx)
+        {
+            // Never convert single "i" (e.g. "I Am Alive") or leading tokens (e.g. "V Rising", "X Rebirth")
+            if (wordIdx <= 0 || string.IsNullOrEmpty(tok)) return null;
+            switch (tok)
+            {
+                case "ii": return "2";
+                case "iii": return "3";
+                case "iv": return "4";
+                case "v": return "5";
+                case "vi": return "6";
+                case "vii": return "7";
+                case "viii": return "8";
+                case "ix": return "9";
+                case "x": return "10";
+                case "xi": return "11";
+                case "xii": return "12";
+                case "xiii": return "13";
+                case "xiv": return "14";
+                case "xv": return "15";
+                default: return null;
+            }
+        }
+
+        private static HashSet<string> ExtractNumericTokens(List<string> tokens)
+        {
+            HashSet<string> nums = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string t in tokens)
+                if (IsAllDigits(t)) nums.Add(t);
+            return nums;
+        }
+
+        private static string PickAnchorToken(List<string> tokens)
+        {
+            string best = "";
+            foreach (string t in tokens)
+            {
+                if (!IsAllDigits(t) && t.Length > best.Length) best = t;
+            }
+            return best;
+        }
+
         private static List<string> Tokenize(string s)
         {
             List<string> res = new List<string>();
@@ -287,6 +340,7 @@ namespace ElAmigosChecker
             HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             StringBuilder cur = new StringBuilder();
             string low = s.ToLowerInvariant();
+            int wordIdx = 0;
             for (int i = 0; i <= low.Length; i++)
             {
                 char ch = i < low.Length ? low[i] : ' ';
@@ -298,7 +352,10 @@ namespace ElAmigosChecker
                 {
                     string tok = cur.ToString();
                     cur.Clear();
-                    if (tok.Length >= 2 && seen.Add(tok)) res.Add(tok);
+                    string roman = TryRomanToArabic(tok, wordIdx);
+                    if (roman != null) tok = roman;
+                    wordIdx++;
+                    if ((tok.Length >= 2 || IsAllDigits(tok)) && seen.Add(tok)) res.Add(tok);
                 }
             }
             return res;
@@ -502,6 +559,12 @@ namespace ElAmigosChecker
                 }
             }
 
+            Dictionary<string, DetailCacheEntry> detailCache = catRes.DetailCache ?? new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase);
+            catRes.DetailCache = detailCache;
+            bool detailCacheDirty = false;
+            int detailFetches = 0;
+            const int MaxDetailFetchesPerScan = 15;
+
             List<GameRow> rows = new List<GameRow>(buckets.Count);
             foreach (GameBucket b in buckets.Values)
             {
@@ -513,8 +576,6 @@ namespace ElAmigosChecker
                 string oVer = site != null ? site.Version : "";
                 bool isHyp = site != null && site.IsHypervisor;
                 string url = site != null ? site.Url : "";
-                string onlineDisp = (!string.IsNullOrEmpty(oVer) && isHyp) ? (oVer + " [Hypervisor]")
-                    : (!string.IsNullOrEmpty(oVer) ? oVer : (isHyp ? "[Hypervisor]" : "-"));
 
                 bool hasG = b.Copies.Count > 0;
                 bool hasI = !string.IsNullOrEmpty(b.InstallerPath) && (Directory.Exists(b.InstallerPath) || File.Exists(b.InstallerPath));
@@ -541,6 +602,50 @@ namespace ElAmigosChecker
                 }
 
                 string effG = !string.IsNullOrEmpty(minG) ? minG : maxG;
+                string refLocalVer = !string.IsNullOrEmpty(effG) ? effG : (hasI ? b.InstallerVer : "");
+
+                if (site != null && !string.IsNullOrEmpty(url))
+                {
+                    bool needsDetail = string.IsNullOrEmpty(oVer)
+                        || (!string.IsNullOrEmpty(refLocalVer) && VersionEngine.IsIncompatibleFormat(refLocalVer, oVer));
+                    if (needsDetail)
+                    {
+                        List<string> detailVers = null;
+                        DetailCacheEntry dce;
+                        bool hasValidCache = detailCache.TryGetValue(url, out dce)
+                            && dce != null
+                            && string.Equals(dce.RawTitle ?? "", site.RawTitle ?? "", StringComparison.Ordinal);
+
+                        if (hasValidCache && !forceFull)
+                        {
+                            detailVers = dce.Versions;
+                        }
+                        else if (!cacheOnly && catRes.Source != CatalogSource.Offline && detailFetches < MaxDetailFetchesPerScan)
+                        {
+                            detailFetches++;
+                            try
+                            {
+                                detailVers = CatalogService.FetchDetailVersions(url);
+                                detailCache[url] = new DetailCacheEntry { RawTitle = site.RawTitle ?? "", Versions = detailVers };
+                                detailCacheDirty = true;
+                            }
+                            catch
+                            {
+                                if (hasValidCache) detailVers = dce.Versions;
+                            }
+                        }
+                        else if (hasValidCache)
+                        {
+                            detailVers = dce.Versions;
+                        }
+
+                        string picked = PickDetailVersion(detailVers, oVer, refLocalVer);
+                        if (!string.IsNullOrEmpty(picked)) oVer = picked;
+                    }
+                }
+
+                string onlineDisp = (!string.IsNullOrEmpty(oVer) && isHyp) ? (oVer + " [Hypervisor]")
+                    : (!string.IsNullOrEmpty(oVer) ? oVer : (isHyp ? "[Hypervisor]" : "-"));
 
                 StatusCode code;
                 int prio;
@@ -667,6 +772,11 @@ namespace ElAmigosChecker
                 });
             }
 
+            if (detailCacheDirty)
+            {
+                CatalogService.SaveCacheSnapshot(appDir, catRes);
+            }
+
             rows.Sort((a, b) => {
                 int c = a.Priority.CompareTo(b.Priority);
                 return c != 0 ? c : string.Compare(a.BaseName, b.BaseName, StringComparison.OrdinalIgnoreCase);
@@ -679,6 +789,29 @@ namespace ElAmigosChecker
                 Warnings = warnings,
                 NoPaths = (cfg.installPaths.Count == 0 && cfg.installerPaths.Count == 0 && cfg.customApps.Count == 0)
             };
+        }
+
+        public static string PickDetailVersion(List<string> detailVers, string homepageVer, string refLocalVer)
+        {
+            if (detailVers == null || detailVers.Count == 0) return "";
+            if (!string.IsNullOrEmpty(refLocalVer))
+            {
+                foreach (string cand in detailVers)
+                {
+                    if (!VersionEngine.IsIncompatibleFormat(refLocalVer, cand))
+                        return cand;
+                }
+            }
+            if (string.IsNullOrEmpty(homepageVer))
+            {
+                foreach (string cand in detailVers)
+                {
+                    var pv = VersionEngine.Parse(cand);
+                    if (pv != null && !pv.IsDate) return cand;
+                }
+                return detailVers[0];
+            }
+            return "";
         }
 
         private static InstallCopyView BuildCopyView(string gameName, string path, string manualKey, string rawFolder, string ver, RegistryEntryInfo reg)
