@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.0]
+
+- Rafforzata la sicurezza e l'affidabilità dell'aggiornamento del Registro di Windows con privilegi amministrativi, segnalando correttamente eventuali errori.
+- Salvataggio atomico e backup automatico di `apps.json` per evitare perdite della configurazione in caso di file danneggiato o temporaneamente bloccato (es. OneDrive).
+- Protezione della cache del catalogo da risposte vuote o pagine di blocco, e gestione più sicura dei link esterni.
+- La versione locale impostata manualmente ora ha la precedenza sul rilevamento automatico e i file `.xxh128` non numerici vengono ignorati.
+- Migliorato il riconoscimento di versioni, date, hotfix, prefissi `v` e archivi multi-volume (`.part1.rar`, `.7z.001`), riducendo le collisioni tra edizioni diverse (es. `Remastered`, `Anniversary`).
+- Scansione più precisa di installer, sottocartelle `Updates`, app manuali e giochi con copie multiple su più dischi.
+- Supporto DPI `PerMonitorV2` e percorsi lunghi, intestazione adattiva su finestre strette, pannello copie scorrevole e ordinamento coerente delle colonne di versione.
+- Completata la traduzione italiano/inglese e aggiornati i controlli automatici pre-release.
+
 ## [1.0.1]
 
 - Aggiunta icona dell'applicazione integrata nell'eseguibile.
@@ -21,5 +32,6 @@ Prima release di **ElAmigosChecker**.
 - Cache locale per avvii e verifiche rapidi.
 - Interfaccia bilingue italiano/inglese con tema scuro, filtri, ricerca, app manuali, elementi nascosti ed esportazione CSV.
 
+[1.1.0]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/AleBenUni/ElAmigosChecker/releases/tag/v1.0.0
