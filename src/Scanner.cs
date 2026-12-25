@@ -90,6 +90,7 @@ namespace ElAmigosChecker
         public static string GetInstalledVersion(string folderPath, Dictionary<string, RegistryEntryInfo> regMap, string manualVer)
         {
             if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath)) return "";
+            if (!string.IsNullOrWhiteSpace(manualVer)) return manualVer.Trim();
             try
             {
                 DirectoryInfo di = new DirectoryInfo(folderPath);
@@ -114,7 +115,7 @@ namespace ElAmigosChecker
             if (regMap.TryGetValue(key, out reg) && !string.IsNullOrEmpty(reg.DisplayVersion))
                 return reg.DisplayVersion;
 
-            return string.IsNullOrWhiteSpace(manualVer) ? "" : manualVer.Trim();
+            return "";
         }
 
         public static string GetInstallerVersion(string itemPath)
