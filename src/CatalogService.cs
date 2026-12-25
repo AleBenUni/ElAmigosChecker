@@ -67,7 +67,7 @@ namespace ElAmigosChecker
 
                 bool isHyp = rawTitle.IndexOf("Hypervisor", StringComparison.OrdinalIgnoreCase) >= 0;
 
-                string stem = Path.GetFileNameWithoutExtension(relHref) ?? "";
+                string stem = ExtractHrefStem(relHref);
                 string slug = RxSlugMulti.Replace(stem, "");
                 slug = RxSlugEl.Replace(slug, "").Replace('_', ' ');
                 slug = VersionEngine.StripEditionName(slug);
@@ -93,6 +93,25 @@ namespace ElAmigosChecker
                 }
             }
             return list;
+        }
+
+        private static string ExtractHrefStem(string href)
+        {
+            if (string.IsNullOrWhiteSpace(href)) return "";
+            string pathPart = href;
+            Uri u;
+            if (Uri.TryCreate(href, UriKind.Absolute, out u))
+                pathPart = u.AbsolutePath;
+            else
+            {
+                int q = pathPart.IndexOfAny(new char[] { '?', '#' });
+                if (q >= 0) pathPart = pathPart.Substring(0, q);
+            }
+            pathPart = WebUtility.UrlDecode(pathPart) ?? pathPart;
+            int slash = pathPart.LastIndexOf('/');
+            string file = slash >= 0 ? pathPart.Substring(slash + 1) : pathPart;
+            int dot = file.LastIndexOf('.');
+            return dot > 0 ? file.Substring(0, dot) : file;
         }
 
         private static string CutComma(string s)
@@ -157,6 +176,14 @@ namespace ElAmigosChecker
                         html = sr.ReadToEnd();
                     }
                     List<CatalogEntry> parsed = ParseHtml(html, siteUrl);
+                    if (parsed.Count == 0)
+                    {
+                        CatalogFetchResult fb = Fallback(existing, savedAt);
+                        fb.Warning = string.IsNullOrEmpty(fb.Warning)
+                            ? "Empty catalog response (kept cache)"
+                            : (fb.Warning + " (empty response)");
+                        return fb;
+                    }
                     WriteCacheFile(appDir, parsed, newEtag, newLm);
                     return new CatalogFetchResult { Items = parsed, Source = CatalogSource.Online, Warning = "" };
                 }
