@@ -36,8 +36,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         id: changelog
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          $tag = "${{ inputs.tag || github.ref_name }}"
+          $tag = $env:RELEASE_TAG
           $ver = [regex]::Escape($tag.TrimStart('v'))
           $content = Get-Content -Raw CHANGELOG.md
           $pattern = "(?ms)^## \[$ver\].*?(?=^## \[|\z)"

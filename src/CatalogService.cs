@@ -35,6 +35,14 @@ namespace ElAmigosChecker
         private static readonly Regex RxSlugMulti = new Regex(@"_MULTi\d+.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxSlugEl = new Regex(@"__?ElAmigos.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+        public static bool IsSafeHttpUrl(string url)
+        {
+            Uri u;
+            return !string.IsNullOrWhiteSpace(url)
+                && Uri.TryCreate(url.Trim(), UriKind.Absolute, out u)
+                && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
+        }
+
         public static List<CatalogEntry> ParseHtml(string html, string siteUrl)
         {
             string baseUrl = siteUrl.TrimEnd('/');
@@ -44,9 +52,10 @@ namespace ElAmigosChecker
             {
                 string rawTitle = WebUtility.HtmlDecode(RxHtml.Replace(m.Groups[1].Value, "")).Trim();
                 string relHref = m.Groups[2].Value.Trim();
-                string fullUrl = relHref.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                string fullUrl = (relHref.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || relHref.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                     ? relHref
                     : (baseUrl + "/" + relHref.TrimStart('/'));
+                if (!IsSafeHttpUrl(fullUrl)) fullUrl = "";
 
                 MatchCollection tms = RxTags.Matches(rawTitle);
                 string latestVer = "";
@@ -304,6 +313,7 @@ namespace ElAmigosChecker
 
         public static string FetchReleaseDetails(string url)
         {
+            if (!IsSafeHttpUrl(url)) throw new ArgumentException("Invalid URL.");
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;

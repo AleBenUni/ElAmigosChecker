@@ -592,10 +592,23 @@ namespace ElAmigosChecker
                 Process.Start("explorer.exe", "\"" + path + "\"");
         }
 
+        private static void OpenSafeUrl(string url)
+        {
+            if (!CatalogService.IsSafeHttpUrl(url)) return;
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private void OpenSiteSelected()
         {
             GameRow sel = dgGames.SelectedItem as GameRow;
-            if (sel != null && !string.IsNullOrEmpty(sel.Url)) Process.Start(sel.Url);
+            if (sel != null) OpenSafeUrl(sel.Url);
         }
 
         private void OpenInstallSelected()
@@ -645,7 +658,7 @@ namespace ElAmigosChecker
             bWeb.Content = _T["DlgOpenWeb"];
             bClose.Content = _T["DlgClose"];
             string url = sel.Url;
-            bWeb.Click += delegate { Process.Start(url); };
+            bWeb.Click += delegate { OpenSafeUrl(url); };
             bClose.Click += delegate { dlg.Close(); };
 
             Task.Run(delegate {
