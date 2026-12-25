@@ -208,7 +208,7 @@ namespace ElAmigosChecker
             btnWinClose.Click += delegate { _win.Close(); };
             _win.StateChanged += delegate {
                 bool isMax = (_win.WindowState == WindowState.Maximized);
-                bdRoot.Padding = isMax ? new Thickness(7) : new Thickness(0);
+                bdRoot.Padding = isMax ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
                 btnWinMax.Content = isMax ? "\u2750" : "\u25A1";
             };
 
@@ -542,15 +542,9 @@ namespace ElAmigosChecker
                 foreach (InstallCopyView copy in sel.Copies)
                 {
                     InstallCopyView cLocal = copy;
-                    DockPanel dp = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 2, 0, 2) };
-                    StackPanel left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                    left.Children.Add(new TextBlock { Text = cLocal.CopyPath, FontFamily = new FontFamily("Consolas"), FontSize = 12, Foreground = (Brush)bc.ConvertFromString("#F2F4FF"), Margin = new Thickness(0, 0, 14, 0) });
-                    left.Children.Add(new TextBlock { Text = cLocal.VersionDisplay, FontFamily = new FontFamily("Consolas"), FontSize = 12, Foreground = (Brush)bc.ConvertFromString("#A6E3A1"), Margin = new Thickness(0, 0, 14, 0) });
-                    left.Children.Add(new TextBlock { Text = cLocal.RegDisplay, FontFamily = new FontFamily("Consolas"), FontSize = 12, Foreground = (Brush)bc.ConvertFromString(cLocal.RegFg) });
-                    DockPanel.SetDock(left, Dock.Left);
-                    dp.Children.Add(left);
+                    DockPanel dp = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 2, 0, 2) };
 
-                    StackPanel right = new StackPanel { Orientation = Orientation.Horizontal };
+                    StackPanel right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
                     Button bOpen = new Button { Content = _T["BtnOpenInstall"], Padding = new Thickness(8, 3, 8, 3), FontSize = 11.5 };
                     bOpen.Click += delegate { OpenExplorer(cLocal.CopyPath); };
                     right.Children.Add(bOpen);
@@ -573,6 +567,47 @@ namespace ElAmigosChecker
                     }
                     DockPanel.SetDock(right, Dock.Right);
                     dp.Children.Add(right);
+
+                    Grid left = new Grid { VerticalAlignment = VerticalAlignment.Center };
+                    left.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    left.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    left.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    TextBlock tbPath = new TextBlock {
+                        Text = cLocal.CopyPath,
+                        ToolTip = cLocal.CopyPath,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        FontFamily = new FontFamily("Consolas"),
+                        FontSize = 12,
+                        Foreground = (Brush)bc.ConvertFromString("#F2F4FF"),
+                        Margin = new Thickness(0, 0, 12, 0),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    Grid.SetColumn(tbPath, 0);
+                    left.Children.Add(tbPath);
+
+                    TextBlock tbVer = new TextBlock {
+                        Text = cLocal.VersionDisplay,
+                        FontFamily = new FontFamily("Consolas"),
+                        FontSize = 12,
+                        Foreground = (Brush)bc.ConvertFromString("#A6E3A1"),
+                        Margin = new Thickness(0, 0, 12, 0),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    Grid.SetColumn(tbVer, 1);
+                    left.Children.Add(tbVer);
+
+                    TextBlock tbReg = new TextBlock {
+                        Text = cLocal.RegDisplay,
+                        FontFamily = new FontFamily("Consolas"),
+                        FontSize = 12,
+                        Foreground = (Brush)bc.ConvertFromString(cLocal.RegFg),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    Grid.SetColumn(tbReg, 2);
+                    left.Children.Add(tbReg);
+
+                    dp.Children.Add(left);
                     spCopiesList.Children.Add(dp);
                 }
                 bdCopies.Visibility = Visibility.Visible;

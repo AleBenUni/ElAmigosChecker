@@ -143,7 +143,7 @@ namespace ElAmigosChecker
             return @"
 <Window xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
         xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml""
-        Title=""ElAmigos Version Checker"" Height=""750"" Width=""1280"" MinHeight=""520"" MinWidth=""960""
+        Title=""ElAmigos Version Checker"" Height=""750"" Width=""1280"" MinHeight=""520"" MinWidth=""760""
         WindowStartupLocation=""CenterScreen"" Background=""#161622"" Foreground=""#CDD6F4""
         FontFamily=""Segoe UI"" UseLayoutRounding=""True"" SnapsToDevicePixels=""True"">
     <WindowChrome.WindowChrome>
@@ -257,7 +257,7 @@ namespace ElAmigosChecker
                     <TextBlock Name=""txtPcBadge"" Text=""PC"" FontSize=""11.5"" FontWeight=""Bold"" Foreground=""#CBA6F7""/>
                 </Border>
             </StackPanel>
-            <StackPanel Grid.Row=""0"" Grid.Column=""1"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
+            <WrapPanel Grid.Row=""0"" Grid.Column=""1"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
                 <Button Name=""btnPaths"" Content=""Paths"" Background=""#2A243D"" Foreground=""#CBA6F7"" BorderBrush=""#493B6B""/>
                 <Button Name=""btnAddApp"" Content=""+ Add"" Background=""#A6E3A1"" Foreground=""#11111B"" BorderBrush=""#A6E3A1""/>
                 <Button Name=""btnHidden"" Content=""Hidden""/>
@@ -265,7 +265,7 @@ namespace ElAmigosChecker
                 <Button Name=""btnRefresh"" Content=""Refresh (F5)"" Background=""#89B4FA"" Foreground=""#11111B"" BorderBrush=""#89B4FA""/>
                 <Button Name=""btnExport"" Content=""CSV""/>
                 <Button Name=""btnLang"" Content=""IT / EN"" Margin=""0"" Background=""#252637"" BorderBrush=""#3E4059""/>
-            </StackPanel>
+            </WrapPanel>
             <TextBlock Name=""txtSummary"" Grid.Row=""1"" Grid.ColumnSpan=""2"" Text=""..."" FontSize=""12.5"" Foreground=""#9399B2"" Margin=""0,4,0,0"" TextWrapping=""Wrap""/>
         </Grid>
 
@@ -398,7 +398,9 @@ namespace ElAmigosChecker
         <Border Name=""bdCopies"" Grid.Row=""4"" Visibility=""Collapsed"" Background=""#1F1F30"" BorderBrush=""#CBA6F7"" BorderThickness=""1"" CornerRadius=""8"" Padding=""12,8"" Margin=""0,10,0,0"">
             <StackPanel>
                 <TextBlock Name=""lblCopiesHeader"" Text=""Copies:"" FontSize=""12"" FontWeight=""Bold"" Foreground=""#CBA6F7"" Margin=""0,0,0,6""/>
-                <StackPanel Name=""spCopiesList""/>
+                <ScrollViewer MaxHeight=""130"" VerticalScrollBarVisibility=""Auto"" HorizontalScrollBarVisibility=""Disabled"">
+                    <StackPanel Name=""spCopiesList""/>
+                </ScrollViewer>
             </StackPanel>
         </Border>
 
