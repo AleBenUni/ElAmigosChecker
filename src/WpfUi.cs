@@ -248,8 +248,8 @@ namespace ElAmigosChecker
                 <RowDefinition Height=""Auto""/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width=""*""/>
                 <ColumnDefinition Width=""Auto""/>
+                <ColumnDefinition Width=""*""/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Row=""0"" Grid.Column=""0"" Orientation=""Horizontal"" VerticalAlignment=""Center"" Margin=""0,0,12,0"">
                 <TextBlock Text=""ElAmigos Checker"" FontSize=""21"" FontWeight=""Bold"" Foreground=""#F5F5FA""/>
@@ -258,13 +258,13 @@ namespace ElAmigosChecker
                 </Border>
             </StackPanel>
             <WrapPanel Grid.Row=""0"" Grid.Column=""1"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
-                <Button Name=""btnPaths"" Content=""Paths"" Background=""#2A243D"" Foreground=""#CBA6F7"" BorderBrush=""#493B6B""/>
-                <Button Name=""btnAddApp"" Content=""+ Add"" Background=""#A6E3A1"" Foreground=""#11111B"" BorderBrush=""#A6E3A1""/>
-                <Button Name=""btnHidden"" Content=""Hidden""/>
-                <Button Name=""btnUpdateAllReg"" Content=""Sync Registry"" IsEnabled=""False"" Background=""#FAB387"" Foreground=""#11111B"" BorderBrush=""#FAB387""/>
-                <Button Name=""btnRefresh"" Content=""Refresh (F5)"" Background=""#89B4FA"" Foreground=""#11111B"" BorderBrush=""#89B4FA""/>
-                <Button Name=""btnExport"" Content=""CSV""/>
-                <Button Name=""btnLang"" Content=""IT / EN"" Margin=""0"" Background=""#252637"" BorderBrush=""#3E4059""/>
+                <Button Name=""btnPaths"" Content=""Paths"" Margin=""0,2,7,2"" Background=""#2A243D"" Foreground=""#CBA6F7"" BorderBrush=""#493B6B""/>
+                <Button Name=""btnAddApp"" Content=""+ Add"" Margin=""0,2,7,2"" Background=""#A6E3A1"" Foreground=""#11111B"" BorderBrush=""#A6E3A1""/>
+                <Button Name=""btnHidden"" Content=""Hidden"" Margin=""0,2,7,2""/>
+                <Button Name=""btnUpdateAllReg"" Content=""Sync Registry"" Margin=""0,2,7,2"" IsEnabled=""False"" Background=""#FAB387"" Foreground=""#11111B"" BorderBrush=""#FAB387""/>
+                <Button Name=""btnRefresh"" Content=""Refresh (F5)"" Margin=""0,2,7,2"" Background=""#89B4FA"" Foreground=""#11111B"" BorderBrush=""#89B4FA""/>
+                <Button Name=""btnExport"" Content=""CSV"" Margin=""0,2,7,2""/>
+                <Button Name=""btnLang"" Content=""IT / EN"" Margin=""0,2,0,2"" Background=""#252637"" BorderBrush=""#3E4059""/>
             </WrapPanel>
             <TextBlock Name=""txtSummary"" Grid.Row=""1"" Grid.ColumnSpan=""2"" Text=""..."" FontSize=""12.5"" Foreground=""#9399B2"" Margin=""0,4,0,0"" TextWrapping=""Wrap""/>
         </Grid>

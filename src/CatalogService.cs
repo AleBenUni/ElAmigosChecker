@@ -26,7 +26,8 @@ namespace ElAmigosChecker
 {
     public static class CatalogService
     {
-        private static readonly Regex RxH3 = new Regex(@"<h3>(.*?)<a\s+href=""([^""]+)"">DOWNLOAD</a>\s*</h3>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        private const int CacheSchemaVersion = 2;
+        private static readonly Regex RxH3 = new Regex(@"<h3>((?:(?!</?h3\b).)*?)<a\s+href=""([^""]+)"">DOWNLOAD</a>\s*</h3>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline);
         private static readonly Regex RxTags = new Regex(@"\[(?:Update|Build)\s+[vV]?([0-9]+(?:[\.\-][0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxHtml = new Regex(@"<[^>]+>", RegexOptions.Compiled);
         private static readonly Regex RxElamigos = new Regex(@"\s+ElAmigos.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -132,7 +133,8 @@ namespace ElAmigosChecker
         public static CatalogFetchResult LoadCacheOnly(string appDir)
         {
             string savedAt, etag, lastMod;
-            List<CatalogEntry> cached = ReadCacheFile(appDir, out savedAt, out etag, out lastMod);
+            bool needsSchemaRefresh;
+            List<CatalogEntry> cached = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh);
             CatalogFetchResult res = new CatalogFetchResult();
             if (cached != null)
             {
@@ -152,7 +154,8 @@ namespace ElAmigosChecker
         public static CatalogFetchResult FetchWithEtag(string appDir, string siteUrl, bool forceFull)
         {
             string savedAt, etag, lastMod;
-            List<CatalogEntry> existing = ReadCacheFile(appDir, out savedAt, out etag, out lastMod);
+            bool needsSchemaRefresh;
+            List<CatalogEntry> existing = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh);
 
             try
             {
@@ -162,7 +165,7 @@ namespace ElAmigosChecker
                 req.Timeout = 15000;
                 req.ReadWriteTimeout = 15000;
 
-                if (!forceFull && existing != null && existing.Count > 0)
+                if (!forceFull && !needsSchemaRefresh && existing != null && existing.Count > 0)
                 {
                     if (!string.IsNullOrEmpty(etag))
                         req.Headers[HttpRequestHeader.IfNoneMatch] = etag;
@@ -225,9 +228,9 @@ namespace ElAmigosChecker
             return new CatalogFetchResult { Items = new List<CatalogEntry>(), Source = CatalogSource.Offline, Warning = "Offline" };
         }
 
-        private static List<CatalogEntry> ReadCacheFile(string appDir, out string savedAt, out string etag, out string lastMod)
+        private static List<CatalogEntry> ReadCacheFile(string appDir, out string savedAt, out string etag, out string lastMod, out bool needsSchemaRefresh)
         {
-            savedAt = ""; etag = ""; lastMod = "";
+            savedAt = ""; etag = ""; lastMod = ""; needsSchemaRefresh = true;
             string p = Path.Combine(appDir, "site_cache.json");
             if (!File.Exists(p)) return null;
             try
@@ -237,6 +240,13 @@ namespace ElAmigosChecker
                 jss.MaxJsonLength = int.MaxValue;
                 var root = jss.DeserializeObject(raw) as Dictionary<string, object>;
                 if (root == null) return null;
+
+                if (root.ContainsKey("schema_version") && root["schema_version"] != null)
+                {
+                    int sv;
+                    if (int.TryParse(root["schema_version"].ToString(), out sv) && sv >= CacheSchemaVersion)
+                        needsSchemaRefresh = false;
+                }
 
                 if (root.ContainsKey("saved_at") && root["saved_at"] != null) savedAt = root["saved_at"].ToString();
                 else if (root.ContainsKey("SavedAt") && root["SavedAt"] != null) savedAt = root["SavedAt"].ToString();
@@ -286,6 +296,7 @@ namespace ElAmigosChecker
             try
             {
                 var root = new Dictionary<string, object>();
+                root["schema_version"] = CacheSchemaVersion;
                 root["saved_at"] = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
                 root["etag"] = etag ?? "";
                 root["last_modified"] = lastMod ?? "";

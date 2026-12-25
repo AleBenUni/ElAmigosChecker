@@ -136,15 +136,17 @@ namespace ElAmigosChecker
             return "";
         }
 
-        private static bool IsAllowedInstallerFile(string fileName, string ext)
+        private static readonly Regex RxMultiVolExt = new Regex(@"\.(?:7z|zip|rar)\.\d+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        public static bool IsAllowedInstallerFile(string fileName, string ext)
         {
-            string e = (ext ?? "").ToLowerInvariant();
-            if (e != ".exe" && e != ".iso" && e != ".zip" && e != ".rar" && e != ".7z" && e != ".msi")
-                return false;
             string low = (fileName ?? "").ToLowerInvariant();
             if (low.StartsWith("unins") || low.StartsWith("vc_redist") || low.StartsWith("vcredist") || low.StartsWith("dxwebsetup"))
                 return false;
-            return true;
+            string e = (ext ?? "").ToLowerInvariant();
+            if (e == ".exe" || e == ".iso" || e == ".zip" || e == ".rar" || e == ".7z" || e == ".msi")
+                return true;
+            return RxMultiVolExt.IsMatch(low);
         }
 
         private static void CollectInstallerEntries(
@@ -382,9 +384,10 @@ namespace ElAmigosChecker
                         if (ignore.Contains(fsi.Name)) continue;
                         bool isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
                         if (!isDir && !IsAllowedInstallerFile(fsi.Name, fsi.Extension)) continue;
-                        string baseName = isDir ? fsi.Name : (Path.GetFileNameWithoutExtension(fsi.Name) ?? fsi.Name);
-                        string stripped = VersionEngine.CleanLocalTitle(baseName);
-                        string disp = cfg.LookupAlias(fsi.Name, stripped) ?? stripped;
+                        string baseName = isDir ? fsi.Name : VersionEngine.StripArchiveExt(fsi.Name);
+                        string legacyStripped = VersionEngine.StripTrailingFolderVersion(baseName);
+                        string cleaned = VersionEngine.CleanLocalTitle(baseName);
+                        string disp = cfg.LookupAlias(fsi.Name, legacyStripped, cleaned) ?? cleaned;
                         string k = VersionEngine.NormalizeKey(disp);
                         if (string.IsNullOrEmpty(k)) continue;
                         string ver = GetInstallerVersion(fsi.FullName);
@@ -421,8 +424,9 @@ namespace ElAmigosChecker
                     foreach (DirectoryInfo sub in di.GetDirectories())
                     {
                         if (ignore.Contains(sub.Name)) continue;
-                        string stripped = VersionEngine.CleanLocalTitle(sub.Name);
-                        string disp = cfg.LookupAlias(sub.Name, stripped) ?? stripped;
+                        string legacyStripped = VersionEngine.StripTrailingFolderVersion(sub.Name);
+                        string cleaned = VersionEngine.CleanLocalTitle(sub.Name);
+                        string disp = cfg.LookupAlias(sub.Name, legacyStripped, cleaned) ?? cleaned;
                         string k = VersionEngine.NormalizeKey(disp);
                         if (string.IsNullOrEmpty(k)) continue;
 

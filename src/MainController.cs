@@ -40,6 +40,8 @@ namespace ElAmigosChecker
         private ListSortDirection _sortDir = ListSortDirection.Ascending;
         private bool _isScanning = false;
         private bool _rescanPending = false;
+        private bool _rescanPendingOnline = false;
+        private bool _rescanPendingForceFull = false;
         private int _cfgVersion = 0;
         private DateTime _scanStart;
         private DispatcherTimer _secTimer;
@@ -189,9 +191,9 @@ namespace ElAmigosChecker
             };
         }
 
-        private bool TrySaveConfig()
+        private bool TrySaveConfig(bool bumpDataVersion = true)
         {
-            _cfgVersion++;
+            if (bumpDataVersion) _cfgVersion++;
             try
             {
                 _cfg.Save(_appDir);
@@ -214,7 +216,8 @@ namespace ElAmigosChecker
             _win.Closed += delegate { _secTimer.Stop(); };
             _win.StateChanged += delegate {
                 bool isMax = (_win.WindowState == WindowState.Maximized);
-                bdRoot.Padding = isMax ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+                Thickness rb = SystemParameters.WindowResizeBorderThickness;
+                bdRoot.Padding = isMax ? new Thickness(rb.Left + 3, rb.Top + 3, rb.Right + 3, rb.Bottom + 3) : new Thickness(0);
                 btnWinMax.Content = isMax ? "\u2750" : "\u25A1";
                 btnWinMax.ToolTip = isMax ? _T["WinRestore"] : _T["WinMaximize"];
             };
@@ -261,7 +264,7 @@ namespace ElAmigosChecker
             btnLang.Click += delegate {
                 string next = _lang == "it" ? "en" : "it";
                 _cfg.language = next;
-                TrySaveConfig();
+                TrySaveConfig(false);
                 ApplyLanguage(next);
             };
 
@@ -329,18 +332,19 @@ namespace ElAmigosChecker
             if (_isScanning)
             {
                 _rescanPending = true;
+                _rescanPendingOnline = true;
                 return;
             }
             AppConfig snap = _cfg.Clone();
             string snapLang = _lang;
             int snapVer = _cfgVersion;
             Task.Run(delegate {
-                ScanOutput cached = Scanner.RunScan(_appDir, snap, snapLang, true, false);
-                _win.Dispatcher.Invoke(new Action(delegate {
-                    if (!_isScanning && snapVer == _cfgVersion) ApplyScanOutput(cached);
-                }));
-            }).ContinueWith(delegate {
-                _win.Dispatcher.Invoke(new Action(delegate {
+                return Scanner.RunScan(_appDir, snap, snapLang, true, false);
+            }).ContinueWith(delegate(Task<ScanOutput> t) {
+                if (_win.Dispatcher.HasShutdownStarted || _win.Dispatcher.HasShutdownFinished) return;
+                _win.Dispatcher.BeginInvoke(new Action(delegate {
+                    if (!t.IsFaulted && !_isScanning && snapVer == _cfgVersion)
+                        ApplyScanOutput(t.Result);
                     StartScanAsync(false, false);
                 }));
             });
@@ -351,10 +355,14 @@ namespace ElAmigosChecker
             if (_isScanning)
             {
                 _rescanPending = true;
+                if (!cacheOnly) _rescanPendingOnline = true;
+                if (forceFull) _rescanPendingForceFull = true;
                 return;
             }
             _isScanning = true;
             _rescanPending = false;
+            _rescanPendingOnline = false;
+            _rescanPendingForceFull = false;
             btnRefresh.IsEnabled = false;
             pbLoading.Visibility = Visibility.Visible;
             _scanStart = DateTime.Now;
@@ -367,23 +375,35 @@ namespace ElAmigosChecker
             Task.Run(delegate {
                 return Scanner.RunScan(_appDir, snap, snapLang, cacheOnly, forceFull);
             }).ContinueWith(delegate(Task<ScanOutput> t) {
-                _win.Dispatcher.Invoke(new Action(delegate {
+                if (_win.Dispatcher.HasShutdownStarted || _win.Dispatcher.HasShutdownFinished) return;
+                _win.Dispatcher.BeginInvoke(new Action(delegate {
                     _secTimer.Stop();
                     _isScanning = false;
                     pbLoading.Visibility = Visibility.Collapsed;
                     btnRefresh.IsEnabled = true;
 
+                    bool hasPending = _rescanPending;
+                    bool pendOnline = _rescanPendingOnline;
+                    bool pendForce = _rescanPendingForceFull;
+                    _rescanPending = false;
+                    _rescanPendingOnline = false;
+                    _rescanPendingForceFull = false;
+
                     if (t.IsFaulted && t.Exception != null)
                     {
                         MessageBox.Show(t.Exception.InnerException != null ? t.Exception.InnerException.Message : t.Exception.Message, _T["MsgError"], MessageBoxButton.OK, MessageBoxImage.Error);
+                        if (hasPending) StartScanAsync(!pendOnline, pendForce);
                         return;
                     }
-                    bool stale = (_rescanPending || snapVer != _cfgVersion);
-                    if (!stale) ApplyScanOutput(t.Result);
+
+                    bool stale = (hasPending || snapVer != _cfgVersion);
+                    if (!stale)
+                    {
+                        ApplyScanOutput(t.Result);
+                    }
                     else
                     {
-                        _rescanPending = false;
-                        StartScanAsync(true, false);
+                        StartScanAsync(!pendOnline, pendForce);
                     }
                 }));
             });
@@ -395,6 +415,8 @@ namespace ElAmigosChecker
             _lastScan = scan;
             _lastCheckTime = DateTime.Now.ToString("HH:mm:ss");
             _allRows = scan.Rows;
+            foreach (GameRow r in _allRows)
+                r.Stato = I18n.StatusLabel(r.Code, _lang);
             if (scan.Catalog != null && scan.Catalog.Count > 0) _catalog = scan.Catalog;
 
             UpdatePillCounts();
@@ -1113,7 +1135,7 @@ namespace ElAmigosChecker
                     if (!string.IsNullOrEmpty(sel.RawFolderI))
                     {
                         string rawI = (!string.IsNullOrEmpty(sel.IPath) && File.Exists(sel.IPath))
-                            ? (Path.GetFileNameWithoutExtension(sel.RawFolderI) ?? sel.RawFolderI)
+                            ? VersionEngine.StripArchiveExt(sel.RawFolderI)
                             : sel.RawFolderI;
                         _cfg.aliases[VersionEngine.CleanLocalTitle(rawI)] = pickedTitle;
                     }

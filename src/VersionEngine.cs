@@ -29,8 +29,8 @@ namespace ElAmigosChecker
         private static readonly Regex RxDate = new Regex(@"^(\d{2})\.(\d{2})\.(\d{2}|\d{4})(?:\s+(?:H|HF|Hotfix|rev)\s*(\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxTrailDate = new Regex(@"\s+\d{2}\.\d{2}\.(?:\d{2}|\d{4})(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxTrailVer = new Regex(@"\s+(?:[vV]\d+\.\d+(?:\.[0-9A-Za-z]+)*|\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*)(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RxLocalTags = new Regex(@"\s*(?:\[[^\]]*\]|\([^)]*\))\s*", RegexOptions.Compiled);
-        private static readonly Regex RxLocalNoise = new Regex(@"\s+(?:MULTi\d+|ElAmigos|update\s+[\w\.\-vV]+.*|build\s+\d+.*)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxLocalTags = new Regex(@"\s*(?:\[[^\]]*\]|\((?!\d{4}\))[^)]*\))\s*", RegexOptions.Compiled);
+        private static readonly Regex RxLocalNoise = new Regex(@"(?:[\s\-_]+(?:MULTi\d+|ElAmigos).*|\s+(?:update\s+[\w\.\-vV]+.*|build\s+\d+.*))$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxNonAlnum = new Regex(@"[^a-z0-9]+", RegexOptions.Compiled);
         private static readonly Regex RxEdition = new Regex(@"\s+(?:Complete the Set|Ultimate|Deluxe|Premium|Complete|Definitive|Gold|GOTY|Special|Champions|Collector's|Director's|Game of the Year|Legacy|Standard|Master|Anniversary|Enhanced)(?:\s+[A-Za-z0-9'\-]+){0,3}\s+Edition.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxEditionTail = new Regex(@"\s+Edition.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -66,6 +66,12 @@ namespace ElAmigosChecker
             string s = RxTrailDate.Replace(name, "");
             s = RxTrailVer.Replace(s, "");
             return s.Trim();
+        }
+
+        public static string StripArchiveExt(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "";
+            return RxExt.Replace(name.Trim(), "");
         }
 
         public static string CleanLocalTitle(string name)
@@ -190,7 +196,7 @@ namespace ElAmigosChecker
                 int dc = pa.DateVal.CompareTo(pb.DateVal);
                 return dc != 0 ? dc : pa.DateHotfix.CompareTo(pb.DateHotfix);
             }
-            if (pa.IsDate != pb.IsDate) return string.Compare(pa.Raw, pb.Raw, StringComparison.OrdinalIgnoreCase);
+            if (pa.IsDate != pb.IsDate) return pa.IsDate ? 1 : -1;
 
             int max = Math.Max(pa.Parts.Count, pb.Parts.Count);
             Token zero = new Token { IsNum = true, Num = 0, Str = "0" };
@@ -199,9 +205,11 @@ namespace ElAmigosChecker
             {
                 Token ta = i < pa.Parts.Count ? pa.Parts[i] : zero;
                 Token tb = i < pb.Parts.Count ? pb.Parts[i] : zero;
+                int ra = ta.IsNum ? (ta.Num == 0 ? 0 : 2) : 1;
+                int rb = tb.IsNum ? (tb.Num == 0 ? 0 : 2) : 1;
                 int cmp;
-                if (ta.IsNum && tb.IsNum) cmp = ta.Num.CompareTo(tb.Num);
-                else if (ta.IsNum != tb.IsNum) cmp = ta.IsNum ? -1 : 1;
+                if (ra != rb) cmp = ra.CompareTo(rb);
+                else if (ta.IsNum) cmp = ta.Num.CompareTo(tb.Num);
                 else cmp = string.Compare(ta.Str, tb.Str, StringComparison.OrdinalIgnoreCase);
                 if (cmp != 0) return cmp;
             }

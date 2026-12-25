@@ -34,6 +34,7 @@ namespace ElAmigosChecker
         public Dictionary<string, string> aliases;
         public List<CustomApp> customApps;
         public Dictionary<string, Dictionary<string, string>> manualVersionsByPc;
+        public bool LoadedWithIoError;
 
         public AppConfig()
         {
@@ -114,14 +115,14 @@ namespace ElAmigosChecker
                     if (attempt < 2) System.Threading.Thread.Sleep(120);
                     else
                     {
-                        loadWarning = "Unable to read apps.json (file locked or inaccessible).";
-                        return new AppConfig();
+                        loadWarning = "Unable to read apps.json (file locked or inaccessible). Saving is disabled until restarted to protect your existing file.";
+                        return new AppConfig { LoadedWithIoError = true };
                     }
                 }
                 catch (Exception ex)
                 {
-                    loadWarning = "Unable to read apps.json: " + ex.Message;
-                    return new AppConfig();
+                    loadWarning = "Unable to read apps.json: " + ex.Message + " Saving is disabled until restarted to protect your existing file.";
+                    return new AppConfig { LoadedWithIoError = true };
                 }
             }
 
@@ -234,6 +235,8 @@ namespace ElAmigosChecker
         public void Save(string appDir)
         {
             string path = Path.Combine(appDir, "apps.json");
+            if (LoadedWithIoError && File.Exists(path))
+                throw new IOException("Refusing to overwrite apps.json because it could not be read at startup. Close any locking app and restart.");
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("{");
             sb.AppendLine("  \"language\": " + JsonEsc(language) + ",");
@@ -279,22 +282,28 @@ namespace ElAmigosChecker
             sb.AppendLine("}");
 
             string tmp = path + ".tmp";
-            File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
-            if (File.Exists(path))
+            try
             {
-                try
+                File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
+                if (File.Exists(path))
                 {
-                    File.Replace(tmp, path, null);
+                    try
+                    {
+                        File.Replace(tmp, path, null);
+                    }
+                    catch
+                    {
+                        File.Copy(tmp, path, true);
+                    }
                 }
-                catch
+                else
                 {
-                    File.Copy(tmp, path, true);
-                    try { File.Delete(tmp); } catch { }
+                    File.Move(tmp, path);
                 }
             }
-            else
+            finally
             {
-                File.Move(tmp, path);
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             }
         }
 
@@ -339,11 +348,12 @@ namespace ElAmigosChecker
             return sb.ToString();
         }
 
-        public string LookupAlias(string rawName, string strippedName)
+        public string LookupAlias(string rawName, string strippedName, string cleanedName = null)
         {
             string val;
             if (!string.IsNullOrEmpty(rawName) && aliases.TryGetValue(rawName, out val)) return val;
             if (!string.IsNullOrEmpty(strippedName) && aliases.TryGetValue(strippedName, out val)) return val;
+            if (!string.IsNullOrEmpty(cleanedName) && aliases.TryGetValue(cleanedName, out val)) return val;
             return null;
         }
 

@@ -102,6 +102,21 @@ namespace ElAmigosChecker
                 Assert(VersionEngine.Compare("1.15.3 H1", "1.15.3 Hotfix 1") == 0, "Hotfix alias: H1 == Hotfix 1");
                 Assert(VersionEngine.Compare("1.5a", "1.10") < 0, "Suffix transitivity: 1.5a < 1.10");
                 Assert(VersionEngine.Compare("1.5", "1.5a") < 0, "Suffix order: 1.5 < 1.5a");
+                Assert(VersionEngine.Compare("1.5a", "1.5.1") < 0, "Patch > suffix: 1.5a < 1.5.1");
+                Assert(VersionEngine.Compare("1.15.3 H1", "1.15.3.1") < 0, "Patch > hotfix: 1.15.3 H1 < 1.15.3.1");
+
+                // Strict weak ordering in List.Sort with mixed dates & semver
+                List<string> mixedSort = new List<string> { "01.12.2026", "1.5.0", "25.09.2026", "1.10", "05.08.2026", "1.5a", "1.5.1", "01.12.2026 H1", "1820707", "1.5" };
+                mixedSort.Sort((x, y) => VersionEngine.Compare(x, y));
+                for (int si = 1; si < mixedSort.Count; si++)
+                    Assert(VersionEngine.Compare(mixedSort[si - 1], mixedSort[si]) <= 0, "Strict sort order at idx " + si);
+
+                // CleanLocalTitle preserves (YYYY) years and strips MULTi / -ElAmigos
+                Assert(VersionEngine.CleanLocalTitle("Lords of the Fallen (2014)") == "Lords of the Fallen (2014)", "CleanLocalTitle preserves (2014)");
+                Assert(VersionEngine.CleanLocalTitle("Lords of the Fallen (2023)") == "Lords of the Fallen (2023)", "CleanLocalTitle preserves (2023)");
+                Assert(VersionEngine.CleanLocalTitle("Cyberpunk 2077 MULTi18 - ElAmigos") == "Cyberpunk 2077", "CleanLocalTitle strips MULTi18 - ElAmigos");
+                Assert(VersionEngine.CleanLocalTitle("Game-ElAmigos") == "Game", "CleanLocalTitle strips -ElAmigos");
+                Assert(Scanner.IsAllowedInstallerFile("Game update 1.5.0.7z.001", ".001"), "IsAllowedInstallerFile allows .7z.001");
 
                 // 3. Steam Build ID with hotfix
                 Assert(!VersionEngine.IsIncompatibleFormat("1820707", "1820707 H1"), "Build ID hotfix compatible");
@@ -120,6 +135,7 @@ namespace ElAmigosChecker
 
                 // 6. CatalogService.ParseHtml & non-collision & safe URLs
                 string sampleHtml =
+                    "<h3>Latest Releases</h3>\r\n<p>Welcome banner</p>\r\n" +
                     "<h3>Horizon Zero Dawn Complete Edition [Update v1.11.2] ElAmigos <a href=\"Horizon_Zero_Dawn_ElAmigos.html\">DOWNLOAD</a></h3>" +
                     "<h3>Horizon Zero Dawn Remastered [Update 1.5.0] ElAmigos <a href=\"Horizon_Zero_Dawn_Remastered_ElAmigos.html\">DOWNLOAD</a></h3>" +
                     "<h3>Tomb Raider [Update 1.0] [Update 1.2] ElAmigos <a href=\"Tomb_Raider.html?id=1\">DOWNLOAD</a></h3>" +
@@ -136,6 +152,8 @@ namespace ElAmigosChecker
                     if (!string.IsNullOrEmpty(ce.Key)) siteMap[ce.Key] = ce;
                     if (!string.IsNullOrEmpty(ce.SlugKey)) slugMap[ce.SlugKey] = ce;
                 }
+                CatalogEntry hzdComp = parsedCat.FirstOrDefault(e => e.Title == "Horizon Zero Dawn Complete Edition");
+                Assert(hzdComp != null && hzdComp.Version == "1.11.2", "Non-DOWNLOAD <h3> before game does not corrupt title");
                 CatalogEntry hzdRem = Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Horizon Zero Dawn Remastered"), "Horizon Zero Dawn Remastered", "", exactMap, siteMap, slugMap, parsedCat);
                 Assert(hzdRem != null && hzdRem.Version == "1.5.0", "Remastered does not collide with Complete Edition");
                 CatalogEntry trAnn = Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Tomb Raider Anniversary"), "Tomb Raider Anniversary", "", exactMap, siteMap, slugMap, parsedCat);
@@ -188,6 +206,13 @@ namespace ElAmigosChecker
                     File.WriteAllText(Path.Combine(legacyDir, "apps.json"), "{\"gDrive\":\"G:\\\\\",\"iDrive\":\"I:\\\\\",\"manualVersions\":{\"game1\":\"3.0\"}}");
                     AppConfig legCfg = AppConfig.Load(legacyDir, out firstRun, out loadWarn);
                     Assert(legCfg.installPaths.Contains("G:\\") && legCfg.installerPaths.Contains("I:\\") && legCfg.GetManualVersion(AppConfig.PcName(), "game1", "") == "3.0", "AppConfig legacy migration");
+
+                    // Refuse overwrite when LoadedWithIoError == true
+                    bool refused = false;
+                    AppConfig ioErrCfg = new AppConfig { LoadedWithIoError = true };
+                    try { ioErrCfg.Save(tmpDir); }
+                    catch (IOException) { refused = true; }
+                    Assert(refused, "AppConfig refuses to overwrite existing apps.json when LoadedWithIoError");
                 }
                 finally
                 {
