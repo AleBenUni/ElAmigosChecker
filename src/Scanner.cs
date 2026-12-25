@@ -28,7 +28,7 @@ namespace ElAmigosChecker
     {
         private static readonly Regex RxRegMulti = new Regex(@"\s+MULTi\d+.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxRegEl = new Regex(@"\s*-\s*ElAmigos.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RxRegVer = new Regex(@"\s+versione\s+.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxRegVer = new Regex(@"\s+(?:versione|version)\s+.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public static Dictionary<string, RegistryEntryInfo> ReadRegistryMap(List<string> activeInstallRoots, List<string> extraExactPaths)
         {
@@ -515,6 +515,7 @@ namespace ElAmigosChecker
                 bool hasG = b.Copies.Count > 0;
                 bool hasI = !string.IsNullOrEmpty(b.InstallerPath) && (Directory.Exists(b.InstallerPath) || File.Exists(b.InstallerPath));
 
+                bool hasUnknownCopy = b.Copies.Any(c => string.IsNullOrEmpty(c.Version));
                 List<string> copyVers = b.Copies.Where(c => !string.IsNullOrEmpty(c.Version)).Select(c => c.Version).ToList();
                 string maxG = VersionEngine.MaxVersion(copyVers, true);
                 string minG = "";
@@ -523,11 +524,17 @@ namespace ElAmigosChecker
 
                 string instDisp = copyVers.Count == 0 ? "-"
                     : (!string.IsNullOrEmpty(minG) && minG != maxG ? (minG + " / " + maxG) : maxG);
+                if (hasUnknownCopy && copyVers.Count > 0) instDisp += " / ?";
 
                 bool regMis = b.Copies.Any(c => c.IsRegMismatch);
                 string regDisp = "-";
                 foreach (var c in b.Copies)
-                    if (c.Reg != null && !string.IsNullOrEmpty(c.Reg.DisplayVersion)) { regDisp = c.Reg.DisplayVersion; break; }
+                    if (c.IsRegMismatch && c.Reg != null && !string.IsNullOrEmpty(c.Reg.DisplayVersion)) { regDisp = c.Reg.DisplayVersion; break; }
+                if (regDisp == "-")
+                {
+                    foreach (var c in b.Copies)
+                        if (c.Reg != null && !string.IsNullOrEmpty(c.Reg.DisplayVersion)) { regDisp = c.Reg.DisplayVersion; break; }
+                }
 
                 string effG = !string.IsNullOrEmpty(minG) ? minG : maxG;
 
@@ -557,11 +564,21 @@ namespace ElAmigosChecker
                     }
                     else if (VersionEngine.Compare(effG, oVer) >= 0)
                     {
-                        if (hasI && !string.IsNullOrEmpty(b.InstallerVer) && !VersionEngine.IsIncompatibleFormat(b.InstallerVer, oVer) && VersionEngine.Compare(b.InstallerVer, oVer) < 0)
+                        if (hasUnknownCopy)
+                        {
+                            code = StatusCode.UnknownInstalled;
+                            prio = 1;
+                        }
+                        else if (hasI && !string.IsNullOrEmpty(b.InstallerVer) && !VersionEngine.IsIncompatibleFormat(b.InstallerVer, oVer) && VersionEngine.Compare(b.InstallerVer, oVer) < 0)
+                        {
                             code = StatusCode.UpToDateOldInst;
+                            prio = 3;
+                        }
                         else
+                        {
                             code = hasI ? StatusCode.UpToDate : StatusCode.UpToDateInstallOnly;
-                        prio = 3;
+                            prio = 3;
+                        }
                     }
                     else if (hasI && !string.IsNullOrEmpty(b.InstallerVer) && !VersionEngine.IsIncompatibleFormat(b.InstallerVer, oVer) && VersionEngine.Compare(b.InstallerVer, oVer) >= 0)
                     {
@@ -685,14 +702,14 @@ namespace ElAmigosChecker
         public static void UpdateRegistryBatch(List<InstallCopyView> copies)
         {
             if (copies == null || copies.Count == 0) return;
-            Regex rxVer = new Regex(@"versione\s+\S+", RegexOptions.IgnoreCase);
+            Regex rxVer = new Regex(@"(versione|version)\s+[0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?", RegexOptions.IgnoreCase);
             List<string> uacCmds = new List<string>();
 
             foreach (InstallCopyView c in copies)
             {
                 if (c.Reg == null || string.IsNullOrEmpty(c.Version)) continue;
                 string newName = rxVer.IsMatch(c.Reg.DisplayName)
-                    ? rxVer.Replace(c.Reg.DisplayName, "versione " + c.Version)
+                    ? rxVer.Replace(c.Reg.DisplayName, m => m.Groups[1].Value + " " + c.Version)
                     : c.Reg.DisplayName;
 
                 bool updatedDirectly = false;
