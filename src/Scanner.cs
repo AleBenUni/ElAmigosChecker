@@ -121,6 +121,47 @@ namespace ElAmigosChecker
             return "";
         }
 
+        private static bool IsAllowedInstallerFile(string fileName, string ext)
+        {
+            string e = (ext ?? "").ToLowerInvariant();
+            if (e != ".exe" && e != ".iso" && e != ".zip" && e != ".rar" && e != ".7z" && e != ".msi")
+                return false;
+            string low = (fileName ?? "").ToLowerInvariant();
+            if (low.StartsWith("unins") || low.StartsWith("vc_redist") || low.StartsWith("vcredist") || low.StartsWith("dxwebsetup"))
+                return false;
+            return true;
+        }
+
+        private static void CollectInstallerEntries(
+            DirectoryInfo dir,
+            int depth,
+            List<KeyValuePair<DateTime, string>> baseTimed,
+            List<KeyValuePair<DateTime, string>> updateCands)
+        {
+            try
+            {
+                foreach (FileSystemInfo fsi in dir.GetFileSystemInfos())
+                {
+                    bool isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
+                    if (!isDir && !IsAllowedInstallerFile(fsi.Name, fsi.Extension))
+                        continue;
+
+                    string vc = VersionEngine.ExtractVersionFromName(fsi.Name);
+                    if (!string.IsNullOrEmpty(vc))
+                    {
+                        if (fsi.Name.IndexOf("update", StringComparison.OrdinalIgnoreCase) >= 0)
+                            updateCands.Add(new KeyValuePair<DateTime, string>(fsi.LastWriteTimeUtc, vc));
+                        else
+                            baseTimed.Add(new KeyValuePair<DateTime, string>(fsi.LastWriteTimeUtc, vc));
+                    }
+
+                    if (isDir && depth < 1)
+                        CollectInstallerEntries((DirectoryInfo)fsi, depth + 1, baseTimed, updateCands);
+                }
+            }
+            catch { }
+        }
+
         public static string GetInstallerVersion(string itemPath)
         {
             if (string.IsNullOrWhiteSpace(itemPath)) return "";
@@ -133,29 +174,10 @@ namespace ElAmigosChecker
                 string vf = VersionEngine.ExtractVersionFromName(di.Name);
                 if (!string.IsNullOrEmpty(vf)) baseCands.Add(vf);
 
-                try
-                {
-                    List<KeyValuePair<DateTime, string>> baseTimed = new List<KeyValuePair<DateTime, string>>();
-                    foreach (FileSystemInfo fsi in di.GetFileSystemInfos())
-                    {
-                        bool isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
-                        if (!isDir)
-                        {
-                            string ext = (fsi.Extension ?? "").ToLowerInvariant();
-                            if (ext != ".exe" && ext != ".iso" && ext != ".zip" && ext != ".rar" && ext != ".7z" && ext != ".msi")
-                                continue;
-                        }
-                        string vc = VersionEngine.ExtractVersionFromName(fsi.Name);
-                        if (string.IsNullOrEmpty(vc)) continue;
-                        if (fsi.Name.IndexOf("update", StringComparison.OrdinalIgnoreCase) >= 0)
-                            updateCands.Add(new KeyValuePair<DateTime, string>(fsi.LastWriteTimeUtc, vc));
-                        else
-                            baseTimed.Add(new KeyValuePair<DateTime, string>(fsi.LastWriteTimeUtc, vc));
-                    }
-                    baseTimed.Sort((a, b) => a.Key.CompareTo(b.Key));
-                    foreach (var kv in baseTimed) baseCands.Add(kv.Value);
-                }
-                catch { }
+                List<KeyValuePair<DateTime, string>> baseTimed = new List<KeyValuePair<DateTime, string>>();
+                CollectInstallerEntries(di, 0, baseTimed, updateCands);
+                baseTimed.Sort((a, b) => a.Key.CompareTo(b.Key));
+                foreach (var kv in baseTimed) baseCands.Add(kv.Value);
             }
             else if (File.Exists(itemPath))
             {
@@ -340,6 +362,7 @@ namespace ElAmigosChecker
                     {
                         if (ignore.Contains(fsi.Name)) continue;
                         bool isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
+                        if (!isDir && !IsAllowedInstallerFile(fsi.Name, fsi.Extension)) continue;
                         string baseName = isDir ? fsi.Name : (Path.GetFileNameWithoutExtension(fsi.Name) ?? fsi.Name);
                         string stripped = VersionEngine.CleanLocalTitle(baseName);
                         string disp = cfg.LookupAlias(fsi.Name, stripped) ?? stripped;
