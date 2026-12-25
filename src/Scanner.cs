@@ -173,6 +173,7 @@ namespace ElAmigosChecker
             string siteKey,
             string displayName,
             string regDisplayName,
+            Dictionary<string, CatalogEntry> exactMap,
             Dictionary<string, CatalogEntry> siteMap,
             Dictionary<string, CatalogEntry> slugMap,
             List<CatalogEntry> catalog)
@@ -180,8 +181,18 @@ namespace ElAmigosChecker
             CatalogEntry found;
             if (!string.IsNullOrEmpty(siteKey))
             {
+                if (exactMap != null && exactMap.TryGetValue(siteKey, out found)) return found;
                 if (siteMap.TryGetValue(siteKey, out found)) return found;
                 if (slugMap.TryGetValue(siteKey, out found)) return found;
+            }
+
+            string strippedDisp = VersionEngine.StripEditionName(VersionEngine.CleanLocalTitle(displayName));
+            string strippedKey = VersionEngine.NormalizeKey(strippedDisp);
+            if (!string.IsNullOrEmpty(strippedKey) && !string.Equals(strippedKey, siteKey, StringComparison.OrdinalIgnoreCase))
+            {
+                if (exactMap != null && exactMap.TryGetValue(strippedKey, out found)) return found;
+                if (siteMap.TryGetValue(strippedKey, out found)) return found;
+                if (slugMap.TryGetValue(strippedKey, out found)) return found;
             }
 
             if (!string.IsNullOrWhiteSpace(regDisplayName))
@@ -189,6 +200,8 @@ namespace ElAmigosChecker
                 string c = RxRegMulti.Replace(regDisplayName, "");
                 c = RxRegEl.Replace(c, "");
                 c = RxRegVer.Replace(c, "");
+                string rkExact = VersionEngine.NormalizeKey(c);
+                if (!string.IsNullOrEmpty(rkExact) && exactMap != null && exactMap.TryGetValue(rkExact, out found)) return found;
                 c = VersionEngine.StripEditionName(c);
                 string rk = VersionEngine.NormalizeKey(c);
                 if (!string.IsNullOrEmpty(rk))
@@ -198,7 +211,7 @@ namespace ElAmigosChecker
                 }
             }
 
-            List<string> qTokens = Tokenize(displayName);
+            List<string> qTokens = Tokenize(strippedDisp.Length > 0 ? strippedDisp : displayName);
             if (qTokens.Count >= 2)
             {
                 string firstTok = qTokens[0];
@@ -206,8 +219,9 @@ namespace ElAmigosChecker
                 double bestScore = 0.0;
                 foreach (CatalogEntry entry in catalog)
                 {
-                    if (entry.Title.IndexOf(firstTok, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    List<string> cTokens = Tokenize(entry.Title);
+                    string entryClean = VersionEngine.StripEditionName(entry.Title);
+                    if (entryClean.IndexOf(firstTok, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    List<string> cTokens = Tokenize(entryClean);
                     if (cTokens.Count == 0) continue;
                     int common = 0;
                     foreach (string qt in qTokens)
@@ -292,11 +306,17 @@ namespace ElAmigosChecker
                 : CatalogService.FetchWithEtag(appDir, cfg.siteUrl, forceFull);
             if (!string.IsNullOrEmpty(catRes.Warning)) warnings.Add(catRes.Warning);
 
+            var exactMap = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
             var siteMap = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
             var slugMap = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
             foreach (CatalogEntry ce in catRes.Items)
             {
                 CatalogEntry cur;
+                if (!string.IsNullOrEmpty(ce.ExactKey))
+                {
+                    if (!exactMap.TryGetValue(ce.ExactKey, out cur) || VersionEngine.Compare(ce.Version, cur.Version) > 0)
+                        exactMap[ce.ExactKey] = ce;
+                }
                 if (!string.IsNullOrEmpty(ce.Key))
                 {
                     if (!siteMap.TryGetValue(ce.Key, out cur) || VersionEngine.Compare(ce.Version, cur.Version) > 0)
@@ -321,7 +341,7 @@ namespace ElAmigosChecker
                         if (ignore.Contains(fsi.Name)) continue;
                         bool isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
                         string baseName = isDir ? fsi.Name : (Path.GetFileNameWithoutExtension(fsi.Name) ?? fsi.Name);
-                        string stripped = VersionEngine.StripTrailingFolderVersion(baseName);
+                        string stripped = VersionEngine.CleanLocalTitle(baseName);
                         string disp = cfg.LookupAlias(fsi.Name, stripped) ?? stripped;
                         string k = VersionEngine.NormalizeKey(disp);
                         if (string.IsNullOrEmpty(k)) continue;
@@ -359,8 +379,8 @@ namespace ElAmigosChecker
                     foreach (DirectoryInfo sub in di.GetDirectories())
                     {
                         if (ignore.Contains(sub.Name)) continue;
-                        string stripped = VersionEngine.StripTrailingFolderVersion(sub.Name);
-                        string disp = cfg.LookupAlias(sub.Name, stripped) ?? sub.Name;
+                        string stripped = VersionEngine.CleanLocalTitle(sub.Name);
+                        string disp = cfg.LookupAlias(sub.Name, stripped) ?? stripped;
                         string k = VersionEngine.NormalizeKey(disp);
                         if (string.IsNullOrEmpty(k)) continue;
 
@@ -429,7 +449,7 @@ namespace ElAmigosChecker
                 foreach (var c in b.Copies)
                     if (c.Reg != null && !string.IsNullOrEmpty(c.Reg.DisplayName)) { regName = c.Reg.DisplayName; break; }
 
-                CatalogEntry site = ResolveSiteEntry(b.SiteKey, b.Name, regName, siteMap, slugMap, catRes.Items);
+                CatalogEntry site = ResolveSiteEntry(b.SiteKey, b.Name, regName, exactMap, siteMap, slugMap, catRes.Items);
                 string oVer = site != null ? site.Version : "";
                 bool isHyp = site != null && site.IsHypervisor;
                 string url = site != null ? site.Url : "";

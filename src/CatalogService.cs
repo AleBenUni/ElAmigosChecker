@@ -31,7 +31,7 @@ namespace ElAmigosChecker
         private static readonly Regex RxHtml = new Regex(@"<[^>]+>", RegexOptions.Compiled);
         private static readonly Regex RxElamigos = new Regex(@"\s+ElAmigos.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxBrackets = new Regex(@"\s*[\[\(].*$", RegexOptions.Compiled);
-        private static readonly Regex RxSuffixWords = new Regex(@"\s+(?:Hypervisor|Remastered|Anniversary)\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxSuffixWords = new Regex(@"\s+Hypervisor\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxSlugMulti = new Regex(@"_MULTi\d+.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxSlugEl = new Regex(@"__?ElAmigos.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
@@ -61,10 +61,9 @@ namespace ElAmigosChecker
                     latestVer = VersionEngine.MaxVersion(vers, true);
                 }
 
-                string clean = RxElamigos.Replace(rawTitle, "");
-                clean = RxBrackets.Replace(clean, "");
-                clean = RxSuffixWords.Replace(clean, "");
-                clean = VersionEngine.StripEditionName(clean);
+                string cleanWithEd = RxElamigos.Replace(rawTitle, "");
+                cleanWithEd = RxBrackets.Replace(cleanWithEd, "");
+                cleanWithEd = RxSuffixWords.Replace(cleanWithEd, "").Trim();
 
                 bool isHyp = rawTitle.IndexOf("Hypervisor", StringComparison.OrdinalIgnoreCase) >= 0;
 
@@ -74,14 +73,17 @@ namespace ElAmigosChecker
                 slug = VersionEngine.StripEditionName(slug);
                 string slugKey = VersionEngine.NormalizeKey(slug);
 
-                string[] variants = clean.IndexOf('/') >= 0 ? clean.Split('/') : new string[] { clean };
+                string[] variants = cleanWithEd.IndexOf('/') >= 0 ? cleanWithEd.Split('/') : new string[] { cleanWithEd };
                 foreach (string v in variants)
                 {
-                    string t = v.Trim();
-                    if (t.Length == 0) continue;
+                    string rawV = v.Trim();
+                    if (rawV.Length == 0) continue;
+                    string t = VersionEngine.StripEditionName(rawV);
+                    if (t.Length == 0) t = rawV;
                     CatalogEntry ce = new CatalogEntry();
-                    ce.Title = t;
+                    ce.Title = rawV;
                     ce.RawTitle = rawTitle;
+                    ce.ExactKey = VersionEngine.NormalizeKey(rawV);
                     ce.Key = VersionEngine.NormalizeKey(t);
                     ce.SlugKey = slugKey;
                     ce.Version = latestVer;
@@ -219,6 +221,8 @@ namespace ElAmigosChecker
                     ce.Title = GetStr(d, "title", "Title");
                     ce.RawTitle = GetStr(d, "raw_title", "RawTitle");
                     ce.Key = GetStr(d, "key", "Key");
+                    ce.ExactKey = GetStr(d, "exact_key", "ExactKey");
+                    if (string.IsNullOrEmpty(ce.ExactKey)) ce.ExactKey = VersionEngine.NormalizeKey(ce.Title);
                     ce.SlugKey = GetStr(d, "slug_key", "SlugKey");
                     ce.Version = GetStr(d, "version", "Version");
                     ce.Url = GetStr(d, "url", "Url");
@@ -256,6 +260,7 @@ namespace ElAmigosChecker
                     d["title"] = it.Title;
                     d["raw_title"] = it.RawTitle;
                     d["key"] = it.Key;
+                    d["exact_key"] = it.ExactKey ?? "";
                     d["slug_key"] = it.SlugKey;
                     d["version"] = it.Version;
                     d["is_hypervisor"] = it.IsHypervisor;

@@ -72,6 +72,7 @@ namespace ElAmigosChecker
         public string Title;
         public string RawTitle;
         public string Key;
+        public string ExactKey;
         public string SlugKey;
         public string Version;
         public bool IsHypervisor;

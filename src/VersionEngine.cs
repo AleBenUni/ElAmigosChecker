@@ -27,8 +27,10 @@ namespace ElAmigosChecker
     public static class VersionEngine
     {
         private static readonly Regex RxDate = new Regex(@"^(\d{2})\.(\d{2})\.(\d{2}|\d{4})$", RegexOptions.Compiled);
-        private static readonly Regex RxTrailDate = new Regex(@"\s+\d{2}\.\d{2}\.(?:\d{2}|\d{4})$", RegexOptions.Compiled);
-        private static readonly Regex RxTrailVer = new Regex(@"\s+\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*$", RegexOptions.Compiled);
+        private static readonly Regex RxTrailDate = new Regex(@"\s+\d{2}\.\d{2}\.(?:\d{2}|\d{4})(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxTrailVer = new Regex(@"\s+(?:[vV]\d+\.\d+(?:\.[0-9A-Za-z]+)*|\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*)(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxLocalTags = new Regex(@"\s*(?:\[[^\]]*\]|\([^)]*\))\s*", RegexOptions.Compiled);
+        private static readonly Regex RxLocalNoise = new Regex(@"\s+(?:MULTi\d+|ElAmigos|update\s+[\w\.\-vV]+.*|build\s+\d+.*)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxNonAlnum = new Regex(@"[^a-z0-9]+", RegexOptions.Compiled);
         private static readonly Regex RxEdition = new Regex(@"\s+(?:Complete the Set|Ultimate|Deluxe|Premium|Complete|Definitive|Gold|GOTY|Special|Champions|Collector's|Director's|Game of the Year|Legacy|Standard|Master|Anniversary|Enhanced)(?:\s+[A-Za-z0-9'\-]+){0,3}\s+Edition.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxEditionTail = new Regex(@"\s+Edition.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -57,6 +59,15 @@ namespace ElAmigosChecker
             if (string.IsNullOrWhiteSpace(name)) return "";
             string s = RxTrailDate.Replace(name, "");
             s = RxTrailVer.Replace(s, "");
+            return s.Trim();
+        }
+
+        public static string CleanLocalTitle(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "";
+            string s = RxLocalTags.Replace(name, " ");
+            s = RxLocalNoise.Replace(s, "");
+            s = StripTrailingFolderVersion(s);
             return s.Trim();
         }
 
