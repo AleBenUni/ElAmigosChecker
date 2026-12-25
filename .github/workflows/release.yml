@@ -42,9 +42,9 @@ jobs:
           $tag = $env:RELEASE_TAG
           $ver = [regex]::Escape($tag.TrimStart('v'))
           $content = Get-Content -Raw CHANGELOG.md
-          $pattern = "(?ms)^## \[$ver\].*?(?=^## \[|\z)"
+          $pattern = "(?ms)^## \[$ver\][^\r\n]*\r?\n(.*?)(?=^## \[|^\[[^\]]+\]:\s|\z)"
           if ($content -match $pattern) {
-            $notes = $Matches[0].Trim()
+            $notes = $Matches[1].Trim()
             Set-Content -Path release_notes.md -Value $notes -Encoding utf8
             echo "has_notes=true" >> $env:GITHUB_OUTPUT
           } else {
