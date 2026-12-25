@@ -91,6 +91,118 @@ namespace ElAmigosChecker
                 Assert(VersionEngine.StripTrailingFolderVersion("Game 2.0") == "Game 2.0", "Preserves Game 2.0");
                 Assert(VersionEngine.MaxVersion(new string[] { "1.5.0", "05.08.2026" }, true) == "05.08.2026", "Mixed format prefers newest update");
 
+                // 1. Dates with hotfix
+                Assert(VersionEngine.Compare("01.12.2026", "01.12.2026 H1") < 0, "Date hotfix: 01.12.2026 < 01.12.2026 H1");
+                Assert(!VersionEngine.IsIncompatibleFormat("25.09.2026", "01.12.2026 H1"), "Date hotfix compatible with pure date");
+                Assert(VersionEngine.Compare("25.01.2025 H1", "02.12.2026 H1") < 0, "Date hotfix chronological order");
+
+                // 2. Double-digit hotfix, variants, attached suffixes
+                Assert(VersionEngine.Compare("1.15.3 H2", "1.15.3 H10") < 0, "Hotfix numeric: H2 < H10");
+                Assert(VersionEngine.Compare("1.6.2.F2", "1.6.2.F10") < 0, "Alphanumeric numeric: F2 < F10");
+                Assert(VersionEngine.Compare("1.15.3 H1", "1.15.3 Hotfix 1") == 0, "Hotfix alias: H1 == Hotfix 1");
+                Assert(VersionEngine.Compare("1.5a", "1.10") < 0, "Suffix transitivity: 1.5a < 1.10");
+                Assert(VersionEngine.Compare("1.5", "1.5a") < 0, "Suffix order: 1.5 < 1.5a");
+
+                // 3. Steam Build ID with hotfix
+                Assert(!VersionEngine.IsIncompatibleFormat("1820707", "1820707 H1"), "Build ID hotfix compatible");
+                Assert(VersionEngine.Compare("1820707", "1820707 H1") < 0, "Build ID hotfix: 1820707 < 1820707 H1");
+
+                // 4. Complex installer name extraction
+                Assert(VersionEngine.ExtractVersionFromName("Game update 1.15.3 H1 - 1.15.4.exe") == "1.15.4", "Extract range from hotfix");
+                Assert(VersionEngine.ExtractVersionFromName("Game update v2.12 - v2.13.exe") == "2.13", "Extract range with v-prefix");
+                Assert(VersionEngine.ExtractVersionFromName("Game update v1.2.0-ElAmigos.exe") == "1.2.0", "Extract single with v-prefix");
+                Assert(VersionEngine.ExtractVersionFromName("Game update 1.5.0.part1.rar") == "1.5.0", "Extract multi-volume part1.rar");
+                Assert(VersionEngine.ExtractVersionFromName("Game.v1.5.0.ElAmigos.iso") == "1.5.0", "Extract end version with group tag");
+
+                // 5. Folder version stripping & Remastered/Anniversary non-collision
+                Assert(VersionEngine.StripTrailingFolderVersion("Cyberpunk 2077 v2.1.3") == "Cyberpunk 2077", "Strip trailing v-prefixed version");
+                Assert(VersionEngine.StripTrailingFolderVersion("PC Building Simulator 1.15.3 H1") == "PC Building Simulator", "Strip trailing hotfix version");
+
+                // 6. CatalogService.ParseHtml & non-collision & safe URLs
+                string sampleHtml =
+                    "<h3>Horizon Zero Dawn Complete Edition [Update v1.11.2] ElAmigos <a href=\"Horizon_Zero_Dawn_ElAmigos.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Horizon Zero Dawn Remastered [Update 1.5.0] ElAmigos <a href=\"Horizon_Zero_Dawn_Remastered_ElAmigos.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Tomb Raider [Update 1.0] [Update 1.2] ElAmigos <a href=\"Tomb_Raider.html?id=1\">DOWNLOAD</a></h3>" +
+                    "<h3>Tomb Raider Anniversary [Update 2.0] ElAmigos <a href=\"Tomb_Raider_Anniversary.html\">DOWNLOAD</a></h3>" +
+                    "<h3>Demo One / Demo Two [Update 1.15.3 Hotfix 1] [Hypervisor] ElAmigos <a href=\"Demo%27s_Game_MULTi12-ElAmigos.html?v=2\">DOWNLOAD</a></h3>" +
+                    "<h3>Date Game [Update 01.12.2026 MULTi12] ElAmigos <a href=\"Date_Game.html\">DOWNLOAD</a></h3>";
+                List<CatalogEntry> parsedCat = CatalogService.ParseHtml(sampleHtml, "https://elamigos.site/");
+                var exactMap = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
+                var siteMap = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
+                var slugMap = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
+                foreach (var ce in parsedCat)
+                {
+                    if (!string.IsNullOrEmpty(ce.ExactKey)) exactMap[ce.ExactKey] = ce;
+                    if (!string.IsNullOrEmpty(ce.Key)) siteMap[ce.Key] = ce;
+                    if (!string.IsNullOrEmpty(ce.SlugKey)) slugMap[ce.SlugKey] = ce;
+                }
+                CatalogEntry hzdRem = Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Horizon Zero Dawn Remastered"), "Horizon Zero Dawn Remastered", "", exactMap, siteMap, slugMap, parsedCat);
+                Assert(hzdRem != null && hzdRem.Version == "1.5.0", "Remastered does not collide with Complete Edition");
+                CatalogEntry trAnn = Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Tomb Raider Anniversary"), "Tomb Raider Anniversary", "", exactMap, siteMap, slugMap, parsedCat);
+                Assert(trAnn != null && trAnn.Version == "2.0", "Anniversary does not collide with base game");
+                CatalogEntry trBase = Scanner.ResolveSiteEntry(VersionEngine.NormalizeKey("Tomb Raider"), "Tomb Raider", "", exactMap, siteMap, slugMap, parsedCat);
+                Assert(trBase != null && trBase.Version == "1.2", "Multiple [Update] tags pick latest + query string href safe");
+                CatalogEntry demo2 = parsedCat.FirstOrDefault(e => e.Title == "Demo Two");
+                Assert(demo2 != null && demo2.Version == "1.15.3 Hotfix 1" && demo2.IsHypervisor && demo2.SlugKey == "demosgame", "Dual title, Hotfix 1, Hypervisor, UrlDecode slug");
+                CatalogEntry dateGame = parsedCat.FirstOrDefault(e => e.Title == "Date Game");
+                Assert(dateGame != null && dateGame.Version == "01.12.2026", "RxTags does not swallow MULTi12");
+                Assert(CatalogService.IsSafeHttpUrl("https://elamigos.site/a.html") && !CatalogService.IsSafeHttpUrl("file:///C:/Windows/calc.exe") && !CatalogService.IsSafeHttpUrl("http.exe"), "Safe HTTP/HTTPS URL validation");
+
+                // 7 & 8. Temp-dir tests for Scanner.GetInstalledVersion & AppConfig Save/Load round-trip
+                string tmpDir = Path.Combine(Path.GetTempPath(), "ElAmigosChecker_SelfTest_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tmpDir);
+                try
+                {
+                    string g1 = Path.Combine(tmpDir, "Game1");
+                    Directory.CreateDirectory(g1);
+                    File.WriteAllText(Path.Combine(g1, "checksums.xxh128"), "abc");
+                    File.WriteAllText(Path.Combine(g1, "1.5.0.xxh128"), "def");
+                    var regMap = new Dictionary<string, RegistryEntryInfo>(StringComparer.OrdinalIgnoreCase);
+                    regMap[g1.TrimEnd('\\').ToLowerInvariant()] = new RegistryEntryInfo { DisplayVersion = "1.0.0" };
+                    Assert(Scanner.GetInstalledVersion(g1, regMap, "") == "1.5.0", "Ignores checksums.xxh128 and reads 1.5.0.xxh128");
+                    Assert(Scanner.GetInstalledVersion(g1, regMap, "1.9.0") == "1.9.0", "Manual version overrides xxh128 and Registry");
+
+                    string g2 = Path.Combine(tmpDir, "Game2");
+                    Directory.CreateDirectory(g2);
+                    File.WriteAllText(Path.Combine(g2, "verify.xxh128"), "xyz");
+                    regMap[g2.TrimEnd('\\').ToLowerInvariant()] = new RegistryEntryInfo { DisplayVersion = "2.0.0" };
+                    Assert(Scanner.GetInstalledVersion(g2, regMap, "") == "2.0.0", "Ignores verify.xxh128 and falls back to Registry");
+
+                    // Config round-trip with control chars & special chars
+                    AppConfig cfgOut = new AppConfig();
+                    cfgOut.language = "it";
+                    cfgOut.installPaths.Add(@"C:\Games\Test");
+                    cfgOut.aliases["Tab\t\"Quote\"\\Slash"] = "Val\u00E0";
+                    cfgOut.manualVersionsByPc["PC-A"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { "k1", "1.2.3" } };
+                    cfgOut.Save(tmpDir);
+                    bool firstRun;
+                    string loadWarn;
+                    AppConfig cfgIn = AppConfig.Load(tmpDir, out firstRun, out loadWarn);
+                    Assert(!firstRun && string.IsNullOrEmpty(loadWarn), "AppConfig Save/Load round-trip without warnings");
+                    Assert(cfgIn.aliases.ContainsKey("Tab\t\"Quote\"\\Slash") && cfgIn.aliases["Tab\t\"Quote\"\\Slash"] == "Val\u00E0", "AppConfig preserves tab, quotes, backslash, Unicode");
+                    Assert(cfgIn.GetManualVersion("PC-A", "k1", "") == "1.2.3", "AppConfig preserves multi-PC manual versions");
+
+                    // Legacy migration test
+                    string legacyDir = Path.Combine(tmpDir, "Legacy");
+                    Directory.CreateDirectory(legacyDir);
+                    File.WriteAllText(Path.Combine(legacyDir, "apps.json"), "{\"gDrive\":\"G:\\\\\",\"iDrive\":\"I:\\\\\",\"manualVersions\":{\"game1\":\"3.0\"}}");
+                    AppConfig legCfg = AppConfig.Load(legacyDir, out firstRun, out loadWarn);
+                    Assert(legCfg.installPaths.Contains("G:\\") && legCfg.installerPaths.Contains("I:\\") && legCfg.GetManualVersion(AppConfig.PcName(), "game1", "") == "3.0", "AppConfig legacy migration");
+                }
+                finally
+                {
+                    try { Directory.Delete(tmpDir, true); } catch { }
+                }
+
+                // 9. I18n parity
+                var itDict = I18n.Get("it");
+                var enDict = I18n.Get("en");
+                Assert(itDict.Keys.OrderBy(k => k).SequenceEqual(enDict.Keys.OrderBy(k => k)), "I18n IT/EN key parity");
+                foreach (StatusCode sc in Enum.GetValues(typeof(StatusCode)))
+                {
+                    Assert(!string.IsNullOrWhiteSpace(I18n.StatusLabel(sc, "it")) && !string.IsNullOrWhiteSpace(I18n.StatusLabel(sc, "en")), "I18n StatusLabel non-empty for " + sc);
+                }
+
                 // Instantiate real WPF MainController, switch languages, test pills, and render visual tree!
                 MainController ctrl = new MainController(appDir);
                 ctrl.ApplyLanguage("en");
