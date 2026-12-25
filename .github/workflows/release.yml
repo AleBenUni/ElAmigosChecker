@@ -22,7 +22,11 @@ jobs:
       - name: Compile ElAmigosChecker.exe (C# + WPF .NET 4.8)
         run: cmd.exe /c build.cmd
       - name: Run self-tests
-        run: .\ElAmigosChecker.exe --self-test
+        shell: pwsh
+        run: |
+          $out = .\ElAmigosChecker.exe --self-test | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v6
         with:
