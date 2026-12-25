@@ -33,7 +33,7 @@ namespace ElAmigosChecker
         public static int Main(string[] args)
         {
             // Enable TLS 1.2 + TLS 1.3 on .NET Framework 4.8
-            try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288 | SecurityProtocolType.Tls11; }
+            try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288; }
             catch { ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; }
 
             string appDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? Environment.CurrentDirectory;
