@@ -596,12 +596,17 @@ namespace ElAmigosChecker
             return v;
         }
 
+        private static string PsUtf8Lit(string s)
+        {
+            string b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(s ?? ""));
+            return "([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + b64 + "')))";
+        }
+
         public static void UpdateRegistryBatch(List<InstallCopyView> copies)
         {
             if (copies == null || copies.Count == 0) return;
             Regex rxVer = new Regex(@"versione\s+\S+", RegexOptions.IgnoreCase);
-            List<string> psCmds = new List<string>();
-            bool needUac = false;
+            List<string> uacCmds = new List<string>();
 
             foreach (InstallCopyView c in copies)
             {
@@ -610,43 +615,48 @@ namespace ElAmigosChecker
                     ? rxVer.Replace(c.Reg.DisplayName, "versione " + c.Version)
                     : c.Reg.DisplayName;
 
-                string psPath = c.Reg.PsPath().Replace("'", "''");
-                string escVer = c.Version.Replace("'", "''");
-                string escName = newName.Replace("'", "''");
-                string cmd = "Set-ItemProperty -Path '" + psPath + "' -Name 'DisplayVersion' -Value '" + escVer + "';";
-                if (newName != c.Reg.DisplayName)
-                    cmd += " Set-ItemProperty -Path '" + psPath + "' -Name 'DisplayName' -Value '" + escName + "';";
-                psCmds.Add(cmd);
-
-                if (!needUac)
+                bool updatedDirectly = false;
+                Exception hkcuErr = null;
+                try
                 {
-                    try
+                    RegistryHive hive = c.Reg.IsHkcu ? RegistryHive.CurrentUser : RegistryHive.LocalMachine;
+                    using (RegistryKey root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+                    using (RegistryKey k = root.OpenSubKey(c.Reg.SubKey, true))
                     {
-                        RegistryHive hive = c.Reg.IsHkcu ? RegistryHive.CurrentUser : RegistryHive.LocalMachine;
-                        using (RegistryKey root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
-                        using (RegistryKey k = root.OpenSubKey(c.Reg.SubKey, true))
+                        if (k != null)
                         {
-                            if (k == null) { needUac = true; }
-                            else
-                            {
-                                k.SetValue("DisplayVersion", c.Version, RegistryValueKind.String);
-                                if (newName != c.Reg.DisplayName)
-                                    k.SetValue("DisplayName", newName, RegistryValueKind.String);
-                            }
+                            k.SetValue("DisplayVersion", c.Version, RegistryValueKind.String);
+                            if (newName != c.Reg.DisplayName)
+                                k.SetValue("DisplayName", newName, RegistryValueKind.String);
+                            updatedDirectly = true;
                         }
                     }
-                    catch
-                    {
-                        needUac = true;
-                    }
+                }
+                catch (Exception ex)
+                {
+                    if (c.Reg.IsHkcu) hkcuErr = ex;
+                }
+
+                if (!updatedDirectly)
+                {
+                    if (c.Reg.IsHkcu)
+                        throw hkcuErr ?? new Exception("Registry update failed (HKCU): " + c.Reg.SubKey);
+
+                    string psPath = PsUtf8Lit(c.Reg.PsPath());
+                    string psVer = PsUtf8Lit(c.Version);
+                    string cmd = "Set-ItemProperty -LiteralPath " + psPath + " -Name 'DisplayVersion' -Value " + psVer + ";";
+                    if (newName != c.Reg.DisplayName)
+                        cmd += " Set-ItemProperty -LiteralPath " + psPath + " -Name 'DisplayName' -Value " + PsUtf8Lit(newName) + ";";
+                    uacCmds.Add(cmd);
                 }
             }
 
-            if (needUac)
+            if (uacCmds.Count > 0)
             {
-                string full = string.Join(" ", psCmds);
+                string script = "$ErrorActionPreference = 'Stop'; " + string.Join(" ", uacCmds);
+                string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
                 ProcessStartInfo psi = new ProcessStartInfo("powershell.exe",
-                    "-NoProfile -ExecutionPolicy Bypass -Command \"" + full.Replace("\"", "\\\"") + "\"");
+                    "-NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded);
                 psi.Verb = "runas";
                 psi.WindowStyle = ProcessWindowStyle.Hidden;
                 psi.UseShellExecute = true;
