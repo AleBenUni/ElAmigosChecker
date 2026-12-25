@@ -27,7 +27,7 @@ namespace ElAmigosChecker
     public static class CatalogService
     {
         private static readonly Regex RxH3 = new Regex(@"<h3>(.*?)<a\s+href=""([^""]+)"">DOWNLOAD</a>\s*</h3>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RxTags = new Regex(@"\[(?:Update|Build)\s+([0-9]+(?:[\.\-][0-9A-Za-z]+)*(?:\s+[A-Za-z0-9]+)?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxTags = new Regex(@"\[(?:Update|Build)\s+[vV]?([0-9]+(?:[\.\-][0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxHtml = new Regex(@"<[^>]+>", RegexOptions.Compiled);
         private static readonly Regex RxElamigos = new Regex(@"\s+ElAmigos.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxBrackets = new Regex(@"\s*[\[\(].*$", RegexOptions.Compiled);

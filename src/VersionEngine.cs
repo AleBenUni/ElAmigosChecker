@@ -26,7 +26,7 @@ namespace ElAmigosChecker
 {
     public static class VersionEngine
     {
-        private static readonly Regex RxDate = new Regex(@"^(\d{2})\.(\d{2})\.(\d{2}|\d{4})$", RegexOptions.Compiled);
+        private static readonly Regex RxDate = new Regex(@"^(\d{2})\.(\d{2})\.(\d{2}|\d{4})(?:\s+(?:H|HF|Hotfix|rev)\s*(\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxTrailDate = new Regex(@"\s+\d{2}\.\d{2}\.(?:\d{2}|\d{4})(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxTrailVer = new Regex(@"\s+(?:[vV]\d+\.\d+(?:\.[0-9A-Za-z]+)*|\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*)(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxLocalTags = new Regex(@"\s*(?:\[[^\]]*\]|\([^)]*\))\s*", RegexOptions.Compiled);
@@ -34,10 +34,15 @@ namespace ElAmigosChecker
         private static readonly Regex RxNonAlnum = new Regex(@"[^a-z0-9]+", RegexOptions.Compiled);
         private static readonly Regex RxEdition = new Regex(@"\s+(?:Complete the Set|Ultimate|Deluxe|Premium|Complete|Definitive|Gold|GOTY|Special|Champions|Collector's|Director's|Game of the Year|Legacy|Standard|Master|Anniversary|Enhanced)(?:\s+[A-Za-z0-9'\-]+){0,3}\s+Edition.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RxEditionTail = new Regex(@"\s+Edition.*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RxExt = new Regex(@"\.(exe|iso|zip|rar|7z|msi)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RxUpdRange = new Regex(@"update\s+[\w\.\-]+\s*-\s*([0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RxUpdSingle = new Regex(@"(?:update|build)\s+([0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RxEndVer = new Regex(@"([0-9]+(?:\.[0-9A-Za-z]+)+(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxExt = new Regex(@"(?:\.part\d+\.(?:rar|zip|7z)|\.7z\.\d+|\.(?:exe|iso|zip|rar|7z|msi))$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxTrailingGroup = new Regex(@"(?:[\.\-\s]+(?:ElAmigos|MULTi\d+))+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxUpdRange = new Regex(@"update\s+[vV]?[0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?\s*-\s*[vV]?([0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxUpdSingle = new Regex(@"(?:update|build)\s+[vV]?([0-9]+(?:\.[0-9A-Za-z]+)*(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxEndVer = new Regex(@"(?:^|[\s\._\-])[vV]?([0-9]+(?:\.[0-9A-Za-z]+)+(?:\s+(?:H\d+|HF\d+|Hotfix\s*\d+|rev\s*\d+))?)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxSubToken = new Regex(@"\d+|[A-Za-z]+", RegexOptions.Compiled);
+        private static readonly Regex RxNormHotfix = new Regex(@"\b(?:hotfix|hf)\s*(\d+)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxNormH = new Regex(@"\bh\s+(\d+)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RxNormRev = new Regex(@"\brev\s*(\d+)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public struct Token
         {
@@ -50,6 +55,7 @@ namespace ElAmigosChecker
         {
             public bool IsDate;
             public int DateVal;
+            public int DateHotfix;
             public List<Token> Parts;
             public string Raw;
         }
@@ -89,7 +95,9 @@ namespace ElAmigosChecker
         public static ParsedVer Parse(string ver)
         {
             if (string.IsNullOrWhiteSpace(ver)) return null;
-            string v = ver.Trim().TrimStart('v', 'V');
+            string v = ver.Trim();
+            if (v.Length >= 2 && (v[0] == 'v' || v[0] == 'V') && char.IsDigit(v[1]))
+                v = v.Substring(1);
             if (v.Length == 0) return null;
 
             Match m = RxDate.Match(v);
@@ -104,30 +112,35 @@ namespace ElAmigosChecker
                     ParsedVer pv = new ParsedVer();
                     pv.IsDate = true;
                     pv.DateVal = yr * 10000 + mon * 100 + day;
+                    pv.DateHotfix = m.Groups[4].Success ? int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) : 0;
                     pv.Raw = v;
                     return pv;
                 }
             }
 
-            string[] rawParts = v.Split(new char[] { '.', '-', '_', ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            List<Token> parts = new List<Token>(rawParts.Length);
+            string norm = RxNormHotfix.Replace(v, "H$1");
+            norm = RxNormH.Replace(norm, "H$1");
+            norm = RxNormRev.Replace(norm, "REV$1");
+
+            string[] rawParts = norm.Split(new char[] { '.', '-', '_', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            List<Token> parts = new List<Token>(rawParts.Length + 2);
             foreach (string rp in rawParts)
             {
-                long num;
-                Token t = new Token();
-                if (long.TryParse(rp, NumberStyles.None, CultureInfo.InvariantCulture, out num))
+                MatchCollection subs = RxSubToken.Matches(rp);
+                if (subs.Count == 0)
                 {
-                    t.IsNum = true;
-                    t.Num = num;
-                    t.Str = rp;
+                    parts.Add(new Token { IsNum = false, Num = 0, Str = rp.ToUpperInvariant() });
+                    continue;
                 }
-                else
+                foreach (Match sm in subs)
                 {
-                    t.IsNum = false;
-                    t.Num = 0;
-                    t.Str = rp.ToUpperInvariant();
+                    string sub = sm.Value;
+                    long num;
+                    if (long.TryParse(sub, NumberStyles.None, CultureInfo.InvariantCulture, out num))
+                        parts.Add(new Token { IsNum = true, Num = num, Str = sub });
+                    else
+                        parts.Add(new Token { IsNum = false, Num = 0, Str = sub.ToUpperInvariant() });
                 }
-                parts.Add(t);
             }
 
             ParsedVer res = new ParsedVer();
@@ -135,6 +148,12 @@ namespace ElAmigosChecker
             res.Parts = parts;
             res.Raw = v;
             return res;
+        }
+
+        private static bool IsBuildId(ParsedVer p)
+        {
+            return p.Parts != null && p.Parts.Count >= 1 && p.Parts[0].IsNum && p.Parts[0].Num >= 10000
+                && (p.Parts.Count == 1 || !p.Parts[1].IsNum);
         }
 
         public static bool IsIncompatibleFormat(string a, string b)
@@ -145,8 +164,8 @@ namespace ElAmigosChecker
             if (pa.IsDate != pb.IsDate) return true;
             if (pa.IsDate && pb.IsDate) return false;
 
-            bool aBuild = (pa.Parts.Count == 1 && pa.Parts[0].IsNum && pa.Parts[0].Num >= 10000);
-            bool bBuild = (pb.Parts.Count == 1 && pb.Parts[0].IsNum && pb.Parts[0].Num >= 10000);
+            bool aBuild = IsBuildId(pa);
+            bool bBuild = IsBuildId(pb);
             if (aBuild != bBuild) return true;
 
             if (pa.Parts.Count >= 1 && pb.Parts.Count >= 1 && pa.Parts[0].IsNum && pb.Parts[0].IsNum)
@@ -166,22 +185,24 @@ namespace ElAmigosChecker
             if (pa == null) return -1;
             if (pb == null) return 1;
 
-            if (pa.IsDate && pb.IsDate) return pa.DateVal.CompareTo(pb.DateVal);
+            if (pa.IsDate && pb.IsDate)
+            {
+                int dc = pa.DateVal.CompareTo(pb.DateVal);
+                return dc != 0 ? dc : pa.DateHotfix.CompareTo(pb.DateHotfix);
+            }
             if (pa.IsDate != pb.IsDate) return string.Compare(pa.Raw, pb.Raw, StringComparison.OrdinalIgnoreCase);
 
             int max = Math.Max(pa.Parts.Count, pb.Parts.Count);
-            Token zero = new Token();
-            zero.IsNum = true;
-            zero.Num = 0;
-            zero.Str = "0";
+            Token zero = new Token { IsNum = true, Num = 0, Str = "0" };
 
             for (int i = 0; i < max; i++)
             {
                 Token ta = i < pa.Parts.Count ? pa.Parts[i] : zero;
                 Token tb = i < pb.Parts.Count ? pb.Parts[i] : zero;
-                int cmp = (ta.IsNum && tb.IsNum)
-                    ? ta.Num.CompareTo(tb.Num)
-                    : string.Compare(ta.Str, tb.Str, StringComparison.OrdinalIgnoreCase);
+                int cmp;
+                if (ta.IsNum && tb.IsNum) cmp = ta.Num.CompareTo(tb.Num);
+                else if (ta.IsNum != tb.IsNum) cmp = ta.IsNum ? -1 : 1;
+                else cmp = string.Compare(ta.Str, tb.Str, StringComparison.OrdinalIgnoreCase);
                 if (cmp != 0) return cmp;
             }
             return 0;
@@ -215,6 +236,7 @@ namespace ElAmigosChecker
         {
             if (string.IsNullOrWhiteSpace(text)) return "";
             string clean = RxExt.Replace(text.Trim(), "");
+            clean = RxTrailingGroup.Replace(clean, "").Trim();
             Match m = RxUpdRange.Match(clean);
             if (m.Success) return m.Groups[1].Value.Trim();
             m = RxUpdSingle.Match(clean);
