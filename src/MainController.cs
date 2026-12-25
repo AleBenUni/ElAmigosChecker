@@ -43,6 +43,8 @@ namespace ElAmigosChecker
         private DispatcherTimer _secTimer;
         private bool _isFirstRun;
         private string _configLoadWarning = "";
+        private ScanOutput _lastScan;
+        private string _lastCheckTime = "";
 
         private Button btnWinMin, btnWinMax, btnWinClose;
         private Border bdRoot;
@@ -194,7 +196,7 @@ namespace ElAmigosChecker
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ex.Message, _T["MsgError"], MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
         }
@@ -210,6 +212,7 @@ namespace ElAmigosChecker
                 bool isMax = (_win.WindowState == WindowState.Maximized);
                 bdRoot.Padding = isMax ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
                 btnWinMax.Content = isMax ? "\u2750" : "\u25A1";
+                btnWinMax.ToolTip = isMax ? _T["WinRestore"] : _T["WinMaximize"];
             };
 
             pillAll.Click += delegate { SetActiveFilter("All"); };
@@ -292,7 +295,7 @@ namespace ElAmigosChecker
             _win.ContentRendered += delegate {
                 if (!string.IsNullOrEmpty(_configLoadWarning))
                 {
-                    MessageBox.Show(_configLoadWarning, "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(_configLoadWarning, _T["MsgWarning"], MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
                 if (_isFirstRun)
                 {
@@ -355,7 +358,7 @@ namespace ElAmigosChecker
 
                     if (t.IsFaulted && t.Exception != null)
                     {
-                        MessageBox.Show(t.Exception.InnerException != null ? t.Exception.InnerException.Message : t.Exception.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                        MessageBox.Show(t.Exception.InnerException != null ? t.Exception.InnerException.Message : t.Exception.Message, _T["MsgError"], MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
                     }
                     bool stale = (_rescanPending || snapVer != _cfgVersion);
@@ -372,24 +375,13 @@ namespace ElAmigosChecker
         private void ApplyScanOutput(ScanOutput scan)
         {
             string prevKey = (dgGames.SelectedItem as GameRow) != null ? ((GameRow)dgGames.SelectedItem).Key : null;
+            _lastScan = scan;
+            _lastCheckTime = DateTime.Now.ToString("HH:mm:ss");
             _allRows = scan.Rows;
             if (scan.Catalog != null && scan.Catalog.Count > 0) _catalog = scan.Catalog;
 
             UpdatePillCounts();
-
-            if (scan.NoPaths)
-            {
-                txtSummary.Text = _T["NoPaths"];
-            }
-            else
-            {
-                List<string> parts = new List<string>();
-                parts.Add(_T["LastCheck"] + ": " + DateTime.Now.ToString("HH:mm:ss"));
-                parts.Add(_catalog.Count + " " + _T["CatalogTitles"]);
-                if (scan.Source == CatalogSource.NotModified304) parts.Add(_T["Cached304"]);
-                foreach (string w in scan.Warnings) parts.Add(w);
-                txtSummary.Text = string.Join("   •   ", parts);
-            }
+            UpdateSummaryText();
 
             ApplyFilter();
 
@@ -400,6 +392,24 @@ namespace ElAmigosChecker
                     GameRow gr = item as GameRow;
                     if (gr != null && gr.Key == prevKey) { dgGames.SelectedItem = gr; break; }
                 }
+            }
+        }
+
+        private void UpdateSummaryText()
+        {
+            if (_lastScan == null || _isScanning) return;
+            if (_lastScan.NoPaths)
+            {
+                txtSummary.Text = _T["NoPaths"];
+            }
+            else
+            {
+                List<string> parts = new List<string>();
+                parts.Add(_T["LastCheck"] + ": " + _lastCheckTime);
+                parts.Add(_catalog.Count + " " + _T["CatalogTitles"]);
+                if (_lastScan.Source == CatalogSource.NotModified304) parts.Add(_T["Cached304"]);
+                foreach (string w in _lastScan.Warnings) parts.Add(w);
+                txtSummary.Text = string.Join("   •   ", parts);
             }
         }
 
@@ -442,10 +452,15 @@ namespace ElAmigosChecker
             miUpdateReg.Header = _T["MiUpdateReg"];
             miRemove.Header = _T["MiRemove"];
 
+            btnWinMin.ToolTip = _T["WinMinimize"];
+            btnWinMax.ToolTip = (_win.WindowState == WindowState.Maximized) ? _T["WinRestore"] : _T["WinMaximize"];
+            btnWinClose.ToolTip = _T["WinClose"];
+
             foreach (GameRow r in _allRows)
                 r.Stato = I18n.StatusLabel(r.Code, _lang);
 
             UpdatePillCounts();
+            UpdateSummaryText();
             UpdateSelectionUi();
         }
 
@@ -560,8 +575,16 @@ namespace ElAmigosChecker
                     {
                         Button bReg = new Button { Content = _T["BtnUpdateReg"], Padding = new Thickness(8, 3, 8, 3), FontSize = 11.5, Margin = new Thickness(0) };
                         bReg.Click += delegate {
-                            try { Scanner.UpdateRegistryBatch(new List<InstallCopyView> { cLocal }); ReloadCacheAndRefreshOnline(); }
-                            catch (Exception ex) { MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error); }
+                            string cmsg = string.Format(_T["MsgConfirmReg"], sel.BaseName, cLocal.Reg.DisplayVersion, cLocal.Version);
+                            if (MessageBox.Show(cmsg, _T["BtnUpdateReg"], MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                                return;
+                            try
+                            {
+                                Scanner.UpdateRegistryBatch(new List<InstallCopyView> { cLocal });
+                                MessageBox.Show(_T["MsgRegDone"], "OK", MessageBoxButton.OK, MessageBoxImage.Information);
+                                ReloadCacheAndRefreshOnline();
+                            }
+                            catch (Exception ex) { MessageBox.Show(ex.Message, _T["MsgError"], MessageBoxButton.OK, MessageBoxImage.Error); }
                         };
                         right.Children.Add(bReg);
                     }
@@ -627,7 +650,7 @@ namespace ElAmigosChecker
                 Process.Start("explorer.exe", "\"" + path + "\"");
         }
 
-        private static void OpenSafeUrl(string url)
+        private void OpenSafeUrl(string url)
         {
             if (!CatalogService.IsSafeHttpUrl(url)) return;
             try
@@ -636,7 +659,7 @@ namespace ElAmigosChecker
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ex.Message, _T["MsgError"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -1125,7 +1148,7 @@ namespace ElAmigosChecker
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ex.Message, _T["MsgError"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -1145,7 +1168,7 @@ namespace ElAmigosChecker
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ex.Message, _T["MsgError"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -1153,7 +1176,7 @@ namespace ElAmigosChecker
         {
             string outCsv = Path.Combine(_appDir, "report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv");
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("Game,Installed,Registry,Installer,Online,Status,InstallPaths,InstallerPath,Url");
+            sb.AppendLine(_T["CsvHeader"]);
             foreach (GameRow r in _allRows)
             {
                 string instPaths = string.Join(" | ", r.Copies.Select(c => c.CopyPath));
@@ -1169,7 +1192,7 @@ namespace ElAmigosChecker
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ex.Message, _T["MsgError"], MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

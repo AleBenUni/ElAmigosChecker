@@ -121,7 +121,14 @@ namespace ElAmigosChecker
                     { "MsgConfirmReg", "Aggiornare la chiave di registro di '{0}' da '{1}' a '{2}'?" },
                     { "MsgConfirmRegAll", "Allineare {0} chiavi di registro con la versione locale?\n\n{1}" },
                     { "MsgRegDone", "Registro aggiornato." },
-                    { "MsgExportDone", "Report esportato in:\n{0}" }
+                    { "MsgExportDone", "Report esportato in:\n{0}" },
+                    { "MsgError", "Errore" },
+                    { "MsgWarning", "Avviso" },
+                    { "WinMinimize", "Riduci a icona" },
+                    { "WinMaximize", "Ingrandisci" },
+                    { "WinRestore", "Ripristina" },
+                    { "WinClose", "Chiudi" },
+                    { "CsvHeader", "Gioco,Installata,Registro,Installer,Online,Stato,PercorsiInstallazione,PercorsoInstaller,Url" }
                 };
             }
 
@@ -203,7 +210,14 @@ namespace ElAmigosChecker
                 { "MsgConfirmReg", "Update Registry key for '{0}' from '{1}' to '{2}'?" },
                 { "MsgConfirmRegAll", "Sync {0} Registry keys to match local versions?\n\n{1}" },
                 { "MsgRegDone", "Registry updated." },
-                { "MsgExportDone", "Report exported to:\n{0}" }
+                { "MsgExportDone", "Report exported to:\n{0}" },
+                { "MsgError", "Error" },
+                { "MsgWarning", "Warning" },
+                { "WinMinimize", "Minimize" },
+                { "WinMaximize", "Maximize" },
+                { "WinRestore", "Restore" },
+                { "WinClose", "Close" },
+                { "CsvHeader", "Game,Installed,Registry,Installer,Online,Status,InstallPaths,InstallerPath,Url" }
             };
         }
 
@@ -215,7 +229,7 @@ namespace ElAmigosChecker
                 case StatusCode.Download: return it ? "Da scaricare" : "Update available";
                 case StatusCode.DownloadInstallOnly: return it ? "Da scaricare (solo install.)" : "Update available (no installer)";
                 case StatusCode.DownloadNotInstalled: return it ? "Da scaricare (non installata)" : "Update available (not installed)";
-                case StatusCode.DownloadTracked: return it ? "Da scaricare (solo tracciata)" : "Tracked only";
+                case StatusCode.DownloadTracked: return it ? "Da scaricare (solo tracciata)" : "Update available (tracked)";
                 case StatusCode.InstallReady: return it ? "Installa da installer" : "Ready to install";
                 case StatusCode.ReadyNotInstalled: return it ? "Pronta (non installata)" : "Ready (not installed)";
                 case StatusCode.FormatMismatch: return it ? "Formato diverso (verifica)" : "Format mismatch (verify)";
