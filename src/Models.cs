@@ -85,12 +85,20 @@ namespace ElAmigosChecker
         public List<string> Versions;
     }
 
+    public class RecentUpdateEntry
+    {
+        public string PrevVersion;
+        public string NewVersion;
+        public string DetectedAtUtc;
+    }
+
     public class CatalogFetchResult
     {
         public List<CatalogEntry> Items;
         public CatalogSource Source;
         public string Warning;
         public Dictionary<string, DetailCacheEntry> DetailCache;
+        public Dictionary<string, RecentUpdateEntry> RecentUpdates;
         public string SavedAt;
         public string Etag;
         public string LastModified;
@@ -151,6 +159,25 @@ namespace ElAmigosChecker
         public string BadgeBg { get; set; }
         public string BadgeFg { get; set; }
         public string RegFg { get; set; }
+        public string OnlineFg { get; set; }
+        public bool IsNewRelease { get; set; }
+        public string PrevOnlineVer { get; set; }
+        public Visibility NewBadgeVis { get; set; }
+
+        private string _newBadgeText;
+        public string NewBadgeText
+        {
+            get { return _newBadgeText; }
+            set { _newBadgeText = value; OnPropertyChanged("NewBadgeText"); }
+        }
+
+        private string _onlineTooltip;
+        public string OnlineTooltip
+        {
+            get { return _onlineTooltip; }
+            set { _onlineTooltip = value; OnPropertyChanged("OnlineTooltip"); }
+        }
+
         public List<InstallCopyView> Copies { get; set; }
         public string IPath { get; set; }
         public int ICount { get; set; }

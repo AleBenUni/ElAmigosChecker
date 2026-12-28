@@ -136,6 +136,162 @@ namespace ElAmigosChecker
             return "";
         }
 
+        private static readonly Regex RxExeCleanVer = new Regex(@"^(\d+(?:\.\d+){1,3})$", RegexOptions.Compiled);
+        private static readonly string[] SkipExeDirs = new string[] {
+            "_commonredist", "redist", "redistributables", "directx", "installers",
+            "support", "easyanticheat", "battleye", "monobleedingedge", "crashreporter",
+            "extras"
+        };
+        private static readonly string[] SkipExeTokens = new string[] {
+            "unins", "vc_redist", "vcredist", "dxsetup", "dxwebsetup", "ue4prereq", "ueprereq",
+            "crashreport", "crashhandler", "unitycrash", "easyanticheat", "beservice", "battleye",
+            "dotnet", "ndp", "oalinst", "physx", "createdump", "cefsharp", "zfgamebrowser",
+            "rapidcrc", "quicksfv", "md5summer", "egodumper", "dowser", "epicwebhelper",
+            "protocolselector", "gamelaunchhelper", "start_protected_game", "bootstrapper"
+        };
+
+        public static string NormalizeAndValidateExeVersion(string rawVer, string onlineVer)
+        {
+            if (string.IsNullOrWhiteSpace(rawVer) || string.IsNullOrWhiteSpace(onlineVer)) return "";
+            string s = rawVer.Trim();
+            int spIdx = s.IndexOfAny(new char[] { ' ', '(', '+' });
+            if (spIdx > 0 && s.IndexOf(',') < 0) s = s.Substring(0, spIdx).Trim();
+            s = s.Replace(",", ".").Replace(" ", "");
+            if (s.Length >= 2 && (s[0] == 'v' || s[0] == 'V') && char.IsDigit(s[1]))
+                s = s.Substring(1);
+            if (!RxExeCleanVer.IsMatch(s)) return "";
+
+            string[] segs = s.Split('.');
+            List<long> nums = new List<long>(segs.Length);
+            foreach (string seg in segs)
+            {
+                long n;
+                if (!long.TryParse(seg, NumberStyles.None, CultureInfo.InvariantCulture, out n)) return "";
+                nums.Add(n);
+            }
+
+            // Trim redundant trailing .0 down to min 2 segments (e.g. 3.0.16.0 -> 3.0.16, 2.31.0.0 -> 2.31)
+            while (nums.Count > 2 && nums[nums.Count - 1] == 0)
+                nums.RemoveAt(nums.Count - 1);
+
+            bool allZero = true;
+            foreach (long n in nums) if (n != 0) { allZero = false; break; }
+            if (allZero) return "";
+
+            // Reject generic untouched placeholder 1.0 / 1.0.0 / 1.0.0.0
+            if (nums[0] == 1 && nums.Skip(1).All(n => n == 0)) return "";
+
+            string cand = string.Join(".", nums.Select(n => n.ToString(CultureInfo.InvariantCulture)));
+            if (VersionEngine.IsIncompatibleFormat(cand, onlineVer)) return "";
+
+            var po = VersionEngine.Parse(onlineVer);
+            if (po == null || po.IsDate || po.Parts == null || po.Parts.Count == 0 || !po.Parts[0].IsNum) return "";
+            long oMaj = po.Parts[0].Num;
+
+            // Reject 0.x stub version when online is >= 1.x
+            if (nums[0] == 0 && oMaj >= 1) return "";
+
+            // Reject Unity/Year-like major (2017..2035 or 6000..6999) unless online shares the same major
+            if (((nums[0] >= 2017 && nums[0] <= 2035) || (nums[0] >= 6000 && nums[0] <= 6999)) && nums[0] != oMaj)
+                return "";
+
+            // Reject wildly higher major (stray runtime/engine DLL/EXE)
+            if (oMaj <= 5 && nums[0] > oMaj + 2 && nums[0] >= 10) return "";
+
+            // Reject internal 4-part PE build numbers (e.g. 1.0.95.9964 vs marketing patch 1.05)
+            bool onlineHasLargeSub = po.Parts.Skip(1).Any(t => t.IsNum && t.Num >= 1000);
+            bool candHasLargeSub = nums.Skip(2).Any(n => n >= 1000);
+            if (candHasLargeSub && !onlineHasLargeSub && nums.Count > po.Parts.Count)
+                return "";
+
+            return cand;
+        }
+
+        private static bool IsSkippedExeName(string fileName)
+        {
+            string low = (fileName ?? "").ToLowerInvariant();
+            foreach (string tok in SkipExeTokens)
+                if (low.IndexOf(tok, StringComparison.Ordinal) >= 0) return true;
+            return false;
+        }
+
+        private static void CollectCandidateExes(DirectoryInfo dir, int depth, List<FileInfo> acc)
+        {
+            try
+            {
+                foreach (FileInfo fi in dir.GetFiles("*.exe"))
+                {
+                    if (fi.Length < 512 * 1024) continue; // skip small stub launchers / helper tools
+                    if (IsSkippedExeName(fi.Name)) continue;
+                    acc.Add(fi);
+                }
+                if (depth < 2)
+                {
+                    foreach (DirectoryInfo sub in dir.GetDirectories())
+                    {
+                        string low = sub.Name.ToLowerInvariant();
+                        bool skip = false;
+                        foreach (string sd in SkipExeDirs)
+                            if (low == sd) { skip = true; break; }
+                        if (skip) continue;
+                        if (low == "engine")
+                        {
+                            // Skip Engine\Binaries\... (CrashReportClient etc.)
+                            continue;
+                        }
+                        CollectCandidateExes(sub, depth + 1, acc);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public static string ExtractExeFallbackVersion(string folderPath, string gameName, string onlineVer)
+        {
+            if (string.IsNullOrWhiteSpace(folderPath) || string.IsNullOrWhiteSpace(onlineVer) || !Directory.Exists(folderPath))
+                return "";
+            // Unity games always embed the Unity Editor version (2021.3.x / 6000.x) in the PE executable, never the game version
+            if (File.Exists(Path.Combine(folderPath, "UnityPlayer.dll")))
+                return "";
+
+            List<FileInfo> exes = new List<FileInfo>();
+            CollectCandidateExes(new DirectoryInfo(folderPath), 0, exes);
+            if (exes.Count == 0) return "";
+
+            string normGame = VersionEngine.NormalizeKey(gameName ?? "");
+            exes.Sort((a, b) => {
+                bool aShip = a.Name.EndsWith("-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase);
+                bool bShip = b.Name.EndsWith("-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase);
+                string aNorm = VersionEngine.NormalizeKey(Path.GetFileNameWithoutExtension(a.Name));
+                string bNorm = VersionEngine.NormalizeKey(Path.GetFileNameWithoutExtension(b.Name));
+                bool aMatch = aShip || (!string.IsNullOrEmpty(normGame) && !string.IsNullOrEmpty(aNorm) && (aNorm.IndexOf(normGame, StringComparison.Ordinal) >= 0 || normGame.IndexOf(aNorm, StringComparison.Ordinal) >= 0));
+                bool bMatch = bShip || (!string.IsNullOrEmpty(normGame) && !string.IsNullOrEmpty(bNorm) && (bNorm.IndexOf(normGame, StringComparison.Ordinal) >= 0 || normGame.IndexOf(bNorm, StringComparison.Ordinal) >= 0));
+                if (aMatch != bMatch) return aMatch ? -1 : 1;
+                return b.Length.CompareTo(a.Length);
+            });
+
+            int checkedCount = 0;
+            foreach (FileInfo fi in exes)
+            {
+                if (++checkedCount > 4) break;
+                try
+                {
+                    FileVersionInfo vi = FileVersionInfo.GetVersionInfo(fi.FullName);
+                    string desc = (vi.FileDescription ?? "").Trim();
+                    string co = (vi.CompanyName ?? "").Trim();
+                    if (string.Equals(desc, "BootstrapPackagedGame", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (co.IndexOf("Epic Games", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+
+                    string pv = NormalizeAndValidateExeVersion(vi.ProductVersion, onlineVer);
+                    if (!string.IsNullOrEmpty(pv)) return pv;
+                    string fv = NormalizeAndValidateExeVersion(vi.FileVersion, onlineVer);
+                    if (!string.IsNullOrEmpty(fv)) return fv;
+                }
+                catch { }
+            }
+            return "";
+        }
+
         private static readonly Regex RxMultiVolExt = new Regex(@"\.(?:7z|zip|rar)\.\d+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public static bool IsAllowedInstallerFile(string fileName, string ext)
@@ -388,6 +544,7 @@ namespace ElAmigosChecker
             string pc = AppConfig.PcName();
             var T = I18n.Get(lang);
             HashSet<string> ignore = new HashSet<string>(cfg.ignoreFolders, StringComparer.OrdinalIgnoreCase);
+            foreach (string sysDef in AppConfig.DefaultIgnoreFolders()) ignore.Add(sysDef);
             List<string> warnings = new List<string>();
 
             List<string> activeInst = cfg.installPaths.Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p)).ToList();
@@ -560,7 +717,9 @@ namespace ElAmigosChecker
             }
 
             Dictionary<string, DetailCacheEntry> detailCache = catRes.DetailCache ?? new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, RecentUpdateEntry> recentUpdates = catRes.RecentUpdates ?? new Dictionary<string, RecentUpdateEntry>(StringComparer.OrdinalIgnoreCase);
             catRes.DetailCache = detailCache;
+            catRes.RecentUpdates = recentUpdates;
             bool detailCacheDirty = false;
             int detailFetches = 0;
             const int MaxDetailFetchesPerScan = 15;
@@ -641,6 +800,38 @@ namespace ElAmigosChecker
 
                         string picked = PickDetailVersion(detailVers, oVer, refLocalVer);
                         if (!string.IsNullOrEmpty(picked)) oVer = picked;
+                    }
+                }
+
+                // Fallback: read validated PE FileVersion/ProductVersion for copies missing manual/.xxh128/Registry version
+                if (hasG && !string.IsNullOrEmpty(oVer) && b.Copies.Any(c => string.IsNullOrEmpty(c.Version)))
+                {
+                    bool filledAny = false;
+                    foreach (InstallCopyView c in b.Copies)
+                    {
+                        if (!string.IsNullOrEmpty(c.Version)) continue;
+                        string exeVer = ExtractExeFallbackVersion(c.CopyPath, b.Name, oVer);
+                        if (!string.IsNullOrEmpty(exeVer))
+                        {
+                            c.Version = exeVer;
+                            c.VersionDisplay = "v: " + exeVer;
+                            c.RegFg = c.IsRegMismatch ? "#FAB387" : "#9399B2";
+                            c.RegBtnVis = c.IsRegMismatch ? Visibility.Visible : Visibility.Collapsed;
+                            filledAny = true;
+                        }
+                    }
+                    if (filledAny)
+                    {
+                        hasUnknownCopy = b.Copies.Any(c => string.IsNullOrEmpty(c.Version));
+                        copyVers = b.Copies.Where(c => !string.IsNullOrEmpty(c.Version)).Select(c => c.Version).ToList();
+                        maxG = VersionEngine.MaxVersion(copyVers, true);
+                        minG = "";
+                        foreach (string cv in copyVers)
+                            if (minG.Length == 0 || VersionEngine.Compare(cv, minG) < 0) minG = cv;
+                        instDisp = copyVers.Count == 0 ? "-"
+                            : (!string.IsNullOrEmpty(minG) && minG != maxG ? (minG + " / " + maxG) : maxG);
+                        if (hasUnknownCopy && copyVers.Count > 0) instDisp += " / ?";
+                        effG = !string.IsNullOrEmpty(minG) ? minG : maxG;
                     }
                 }
 
@@ -748,6 +939,24 @@ namespace ElAmigosChecker
 
                 string titleDisp = b.Copies.Count > 1 ? (b.Name + " [" + b.Copies.Count + "]") : b.Name;
 
+                bool isNewRel = false;
+                string prevOnlineVer = "";
+                string onlineTip = null;
+                RecentUpdateEntry rue;
+                if (site != null && !string.IsNullOrEmpty(url) && recentUpdates.TryGetValue(url, out rue) && rue != null)
+                {
+                    bool alreadyHandled = (code == StatusCode.UpToDate || code == StatusCode.UpToDateInstallOnly
+                        || code == StatusCode.UpToDateOldInst || code == StatusCode.InstallReady || code == StatusCode.ReadyNotInstalled);
+                    if (!alreadyHandled)
+                    {
+                        isNewRel = true;
+                        prevOnlineVer = rue.PrevVersion ?? "";
+                        onlineTip = string.IsNullOrEmpty(prevOnlineVer)
+                            ? string.Format(T["OnlineNewTagTip"], oVer)
+                            : string.Format(T["OnlineNewTip"], prevOnlineVer, oVer);
+                    }
+                }
+
                 rows.Add(new GameRow {
                     Key = b.Key,
                     BaseName = b.Name,
@@ -761,6 +970,12 @@ namespace ElAmigosChecker
                     BadgeBg = bg,
                     BadgeFg = fg,
                     RegFg = regMis ? "#FAB387" : "#9399B2",
+                    OnlineFg = isNewRel ? "#F9E2AF" : "#E2E8F0",
+                    IsNewRelease = isNewRel,
+                    PrevOnlineVer = prevOnlineVer,
+                    NewBadgeVis = isNewRel ? Visibility.Visible : Visibility.Collapsed,
+                    NewBadgeText = isNewRel ? T["BadgeNew"] : "",
+                    OnlineTooltip = onlineTip,
                     Copies = b.Copies,
                     IPath = b.InstallerPath,
                     ICount = b.InstallerCount,

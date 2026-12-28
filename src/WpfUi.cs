@@ -258,6 +258,7 @@ namespace ElAmigosChecker
                 </Border>
             </StackPanel>
             <WrapPanel Grid.Row=""0"" Grid.Column=""1"" Orientation=""Horizontal"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"">
+                <Button Name=""btnAppUpdate"" Content=""Update"" Margin=""0,2,7,2"" Visibility=""Collapsed"" Background=""#1E3528"" Foreground=""#A6E3A1"" BorderBrush=""#A6E3A1""/>
                 <Button Name=""btnPaths"" Content=""Paths"" Margin=""0,2,7,2"" Background=""#2A243D"" Foreground=""#CBA6F7"" BorderBrush=""#493B6B""/>
                 <Button Name=""btnAddApp"" Content=""+ Add"" Margin=""0,2,7,2"" Background=""#A6E3A1"" Foreground=""#11111B"" BorderBrush=""#A6E3A1""/>
                 <Button Name=""btnHidden"" Content=""Hidden"" Margin=""0,2,7,2""/>
@@ -374,10 +375,15 @@ namespace ElAmigosChecker
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header=""Online (ElAmigos)"" Width=""175"" SortMemberPath=""Online"">
+                    <DataGridTemplateColumn Header=""Online (ElAmigos)"" Width=""195"" SortMemberPath=""Online"">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <TextBlock Text=""{Binding Online}"" FontFamily=""Consolas"" FontSize=""12.5"" Foreground=""#E2E8F0"" FontWeight=""SemiBold""/>
+                                <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" ToolTip=""{Binding OnlineTooltip}"">
+                                    <TextBlock Text=""{Binding Online}"" FontFamily=""Consolas"" FontSize=""12.5"" Foreground=""{Binding OnlineFg}"" FontWeight=""SemiBold""/>
+                                    <Border Background=""#38301E"" BorderBrush=""#F9E2AF"" BorderThickness=""1"" CornerRadius=""4"" Padding=""5,1"" Margin=""6,0,0,0"" Visibility=""{Binding NewBadgeVis}"">
+                                        <TextBlock Text=""{Binding NewBadgeText}"" Foreground=""#F9E2AF"" FontSize=""10"" FontWeight=""Bold""/>
+                                    </Border>
+                                </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>

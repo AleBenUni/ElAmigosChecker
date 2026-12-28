@@ -32,7 +32,7 @@ jobs:
         with:
           name: ElAmigosChecker-windows-x64
           path: ElAmigosChecker.exe
-      - name: Extract release notes from CHANGELOG.md
+      - name: Extract release notes from CHANGELOG.md & compute SHA-256
         if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         id: changelog
         shell: pwsh
@@ -41,14 +41,18 @@ jobs:
         run: |
           $tag = $env:RELEASE_TAG
           $ver = [regex]::Escape($tag.TrimStart('v'))
+          $sha = (Get-FileHash -Path .\ElAmigosChecker.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $bt = [char]96
+          $shaLine = "**SHA-256 (" + $bt + "ElAmigosChecker.exe" + $bt + "):** " + $bt + $sha + $bt
           $content = Get-Content -Raw CHANGELOG.md
           $pattern = "(?ms)^## \[$ver\][^\r\n]*\r?\n(.*?)(?=^## \[|^\[[^\]]+\]:\s|\z)"
           if ($content -match $pattern) {
-            $notes = $Matches[1].Trim()
+            $notes = $Matches[1].Trim() + "`n`n---`n" + $shaLine
             Set-Content -Path release_notes.md -Value $notes -Encoding utf8
             echo "has_notes=true" >> $env:GITHUB_OUTPUT
           } else {
-            echo "has_notes=false" >> $env:GITHUB_OUTPUT
+            Set-Content -Path release_notes.md -Value $shaLine -Encoding utf8
+            echo "has_notes=true" >> $env:GITHUB_OUTPUT
           }
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''

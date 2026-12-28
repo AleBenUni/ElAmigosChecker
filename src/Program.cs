@@ -36,7 +36,9 @@ namespace ElAmigosChecker
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288; }
             catch { ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; }
 
-            string appDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? Environment.CurrentDirectory;
+            string exeLoc = Assembly.GetExecutingAssembly().Location;
+            AppUpdater.CleanupOldExecutable(exeLoc);
+            string appDir = Path.GetDirectoryName(exeLoc) ?? Environment.CurrentDirectory;
 
             if (args != null && args.Any(a => string.Equals(a, "--self-test", StringComparison.OrdinalIgnoreCase)))
             {
@@ -323,6 +325,64 @@ namespace ElAmigosChecker
                 {
                     try { Directory.Delete(dcTmp, true); } catch { }
                 }
+
+                // 12. AppUpdater version comparison, URL allowlist, and GitHub JSON parsing
+                Assert(AppUpdater.IsNewerVersion("v1.2.0", new Version(1, 1, 2, 0)), "AppUpdater: v1.2.0 > 1.1.2.0");
+                Assert(!AppUpdater.IsNewerVersion("v1.1.2", new Version(1, 1, 2, 0)), "AppUpdater: v1.1.2 == 1.1.2.0");
+                Assert(!AppUpdater.IsNewerVersion("v1.1.1", new Version(1, 1, 2, 0)), "AppUpdater: v1.1.1 < 1.1.2.0");
+                Assert(AppUpdater.IsAllowedDownloadUrl("https://github.com/AleBenUni/ElAmigosChecker/releases/download/v1.2.0/ElAmigosChecker.exe"), "AppUpdater allows github.com HTTPS");
+                Assert(AppUpdater.IsAllowedDownloadUrl("https://objects.githubusercontent.com/abc/ElAmigosChecker.exe"), "AppUpdater allows githubusercontent.com HTTPS");
+                Assert(!AppUpdater.IsAllowedDownloadUrl("http://github.com/AleBenUni/ElAmigosChecker/releases/download/v1.2.0/ElAmigosChecker.exe"), "AppUpdater rejects HTTP");
+                Assert(!AppUpdater.IsAllowedDownloadUrl("https://evil.example/ElAmigosChecker.exe"), "AppUpdater rejects untrusted host");
+                string relJson = "{\"tag_name\":\"v1.2.0\",\"html_url\":\"https://github.com/AleBenUni/ElAmigosChecker/releases/tag/v1.2.0\",\"draft\":false,\"prerelease\":false,\"body\":\"Notes\",\"assets\":[{\"name\":\"ElAmigosChecker.exe\",\"browser_download_url\":\"https://github.com/AleBenUni/ElAmigosChecker/releases/download/v1.2.0/ElAmigosChecker.exe\"}]}";
+                AppUpdateInfo upd = AppUpdater.ParseLatestReleaseJson(relJson, new Version(1, 1, 2, 0));
+                Assert(upd != null && upd.Version == "1.2.0" && upd.DownloadUrl.EndsWith("ElAmigosChecker.exe"), "AppUpdater parses valid newer GitHub release");
+                Assert(AppUpdater.ParseLatestReleaseJson(relJson, new Version(1, 2, 0, 0)) == null, "AppUpdater returns null when already up to date");
+                string draftJson = relJson.Replace("\"draft\":false", "\"draft\":true");
+                Assert(AppUpdater.ParseLatestReleaseJson(draftJson, new Version(1, 0, 0, 0)) == null, "AppUpdater skips draft release");
+
+                // 13. Auto-inherit new DefaultIgnoreFolders on existing apps.json
+                string igTmp = Path.Combine(Path.GetTempPath(), "ElAmigosChecker_IgTest_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(igTmp);
+                try
+                {
+                    File.WriteAllText(Path.Combine(igTmp, "apps.json"), "{\"ignoreFolders\":[\"MyHiddenGame\"]}");
+                    bool igFirst; string igWarn;
+                    AppConfig igCfg = AppConfig.Load(igTmp, out igFirst, out igWarn);
+                    Assert(igCfg.ignoreFolders.Contains("MyHiddenGame") && igCfg.ignoreFolders.Contains("GameSave") && igCfg.ignoreFolders.Contains("XboxGames"), "Existing apps.json auto-inherits system DefaultIgnoreFolders");
+                }
+                finally { try { Directory.Delete(igTmp, true); } catch { } }
+
+                // 14. PE executable fallback version validation (anti-false-positive filters)
+                Assert(Scanner.NormalizeAndValidateExeVersion("3.0.16.0", "3.0.16") == "3.0.16", "Exe fallback accepts valid 3.0.16.0");
+                Assert(Scanner.NormalizeAndValidateExeVersion("2.31.0.0", "2.51") == "2.31", "Exe fallback accepts valid 2.31.0.0");
+                Assert(Scanner.NormalizeAndValidateExeVersion("0.0.0.0", "1.5.0") == "", "Exe fallback rejects 0.0.0.0");
+                Assert(Scanner.NormalizeAndValidateExeVersion("1.0.0.0", "1.5.0") == "", "Exe fallback rejects untouched 1.0.0.0");
+                Assert(Scanner.NormalizeAndValidateExeVersion("0, 1, 0, 1", "1.5.6") == "", "Exe fallback rejects 0.x stub against 1.x online");
+                Assert(Scanner.NormalizeAndValidateExeVersion("UE5-CL-0", "1.2.4") == "", "Exe fallback rejects UE5-CL-0");
+                Assert(Scanner.NormalizeAndValidateExeVersion("2022.3.62.7762112", "1.3.0") == "", "Exe fallback rejects Unity engine year version");
+                Assert(Scanner.NormalizeAndValidateExeVersion("6000.3.17.13566802", "1.3.0") == "", "Exe fallback rejects Unity 6000 version");
+                Assert(Scanner.NormalizeAndValidateExeVersion("1,0,95,9964", "1.05") == "", "Exe fallback rejects 4-part internal PE build vs 2-part patch");
+                Assert(Scanner.NormalizeAndValidateExeVersion("14.44.35211.0", "1.5.0") == "", "Exe fallback rejects stray runtime major version");
+                Assert(Scanner.NormalizeAndValidateExeVersion("1.5.0.0", "15.08.2026") == "", "Exe fallback rejects semver against date online");
+                Assert(Scanner.NormalizeAndValidateExeVersion("1.5.0.0", "1911878") == "", "Exe fallback rejects semver against Build ID online");
+
+                // 15. Recent updates tracking & 48h expiry
+                DateTime nowUtc = DateTime.UtcNow;
+                List<CatalogEntry> prevCat = new List<CatalogEntry> {
+                    new CatalogEntry { Url = "https://elamigos.site/cp.html", Version = "2.31" },
+                    new CatalogEntry { Url = "https://elamigos.site/ac.html", Version = "1.16.3" }
+                };
+                List<CatalogEntry> nextCat = new List<CatalogEntry> {
+                    new CatalogEntry { Url = "https://elamigos.site/cp.html", Version = "2.51" },
+                    new CatalogEntry { Url = "https://elamigos.site/ac.html", Version = "1.16.3" }
+                };
+                var oldRec = new Dictionary<string, RecentUpdateEntry>(StringComparer.OrdinalIgnoreCase) {
+                    { "https://elamigos.site/ac.html", new RecentUpdateEntry { PrevVersion = "1.15", NewVersion = "1.16.3", DetectedAtUtc = nowUtc.AddHours(-60).ToString("o") } }
+                };
+                var recMap = CatalogService.ComputeRecentUpdates(prevCat, nextCat, oldRec, nowUtc);
+                Assert(recMap.ContainsKey("https://elamigos.site/cp.html") && recMap["https://elamigos.site/cp.html"].PrevVersion == "2.31" && recMap["https://elamigos.site/cp.html"].NewVersion == "2.51", "RecentUpdates detects newer catalog version");
+                Assert(!recMap.ContainsKey("https://elamigos.site/ac.html"), "RecentUpdates expires entries older than 48h and ignores unchanged");
 
                 // Instantiate real WPF MainController, switch languages, test pills, and render visual tree!
                 MainController ctrl = new MainController(appDir);

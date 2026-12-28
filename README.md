@@ -1,14 +1,20 @@
 # ElAmigosChecker
 
+[![Release](https://img.shields.io/github/v/release/AleBenUni/ElAmigosChecker?label=Release&color=89b4fa)](https://github.com/AleBenUni/ElAmigosChecker/releases/latest)
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-cba6f7)](https://github.com/AleBenUni/ElAmigosChecker/releases/latest)
+[![License](https://img.shields.io/github/license/AleBenUni/ElAmigosChecker?color=a6e3a1)](LICENSE)
+
 Utility portatile per Windows che confronta app installate, installer e update salvati, chiavi di Registro di Windows e versioni online su `elamigos.site`.
+
+![ElAmigosChecker](assets/screenshot.png)
 
 ## Funzionalità principali
 
-- Singolo eseguibile portatile (`ElAmigosChecker.exe`) con interfaccia scura, nessuna installazione richiesta.
-- Confronto tra versione installata, versione nel Registro, installer/update disponibili e versione online.
+- Singolo eseguibile portatile (`ElAmigosChecker.exe`) con interfaccia scura, nessuna installazione richiesta e aggiornamento automatico in-app da GitHub Releases.
+- Confronto tra versione installata, versione nel Registro, installer/update disponibili e versione online, con badge **`NUOVO`** per gli aggiornamenti usciti di recente.
 - Supporto a più cartelle di installazione e più cartelle di installer, con configurazione separata per PC (`apps.json`).
 - Raggruppamento delle copie duplicate dello stesso gioco in una sola riga espandibile.
-- Gestione automatica di numeri di versione, date, hotfix e cambi di formato di numerazione.
+- Gestione automatica di numeri di versione, date, hotfix, cambi di formato e recupero versione dalle pagine dettaglio del sito quando manca in homepage.
 - Aggiornamento mirato o in blocco delle chiavi di Registro obsolete senza compromettere la disinstallazione.
 - Cache locale per avvii rapidi e controlli più veloci.
 - Interfaccia in italiano e inglese con cambio rapido, filtri di stato, ricerca, app manuali, elementi nascosti ed esportazione CSV.
@@ -54,7 +60,8 @@ Il comando genera `ElAmigosChecker.exe` nella cartella principale senza creare c
 
 ```text
 ElAmigosChecker/
-├── src/                  # Sorgenti C# e icona dell'app (app.ico)
+├── assets/               # Screenshot dell'interfaccia
+├── src/                  # Sorgenti C#, manifest e icona dell'app (app.ico)
 ├── .github/workflows/    # Automazione build e pubblicazione release
 ├── apps.example.json     # Esempio di configurazione iniziale
 ├── build.cmd             # Script di compilazione locale

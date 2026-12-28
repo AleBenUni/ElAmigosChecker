@@ -155,7 +155,14 @@ namespace ElAmigosChecker
                 }
 
                 if (root.ContainsKey("ignoreFolders"))
+                {
                     cfg.ignoreFolders = ReadStringList(root, "ignoreFolders");
+                    HashSet<string> existingIg = new HashSet<string>(cfg.ignoreFolders, StringComparer.OrdinalIgnoreCase);
+                    foreach (string sysDef in DefaultIgnoreFolders())
+                    {
+                        if (existingIg.Add(sysDef)) cfg.ignoreFolders.Add(sysDef);
+                    }
+                }
 
                 if (root.ContainsKey("aliases") && root["aliases"] is Dictionary<string, object>)
                 {

@@ -146,9 +146,11 @@ namespace ElAmigosChecker
             string savedAt, etag, lastMod;
             bool needsSchemaRefresh;
             Dictionary<string, DetailCacheEntry> detailCache;
-            List<CatalogEntry> cached = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh, out detailCache);
+            Dictionary<string, RecentUpdateEntry> recentUpdates;
+            List<CatalogEntry> cached = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh, out detailCache, out recentUpdates);
             CatalogFetchResult res = new CatalogFetchResult();
             res.DetailCache = detailCache ?? new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase);
+            res.RecentUpdates = recentUpdates ?? new Dictionary<string, RecentUpdateEntry>(StringComparer.OrdinalIgnoreCase);
             res.SavedAt = savedAt ?? "";
             res.Etag = etag ?? "";
             res.LastModified = lastMod ?? "";
@@ -172,8 +174,10 @@ namespace ElAmigosChecker
             string savedAt, etag, lastMod;
             bool needsSchemaRefresh;
             Dictionary<string, DetailCacheEntry> detailCache;
-            List<CatalogEntry> existing = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh, out detailCache);
+            Dictionary<string, RecentUpdateEntry> recentUpdates;
+            List<CatalogEntry> existing = ReadCacheFile(appDir, out savedAt, out etag, out lastMod, out needsSchemaRefresh, out detailCache, out recentUpdates);
             if (detailCache == null) detailCache = new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase);
+            if (recentUpdates == null) recentUpdates = new Dictionary<string, RecentUpdateEntry>(StringComparer.OrdinalIgnoreCase);
 
             try
             {
@@ -198,7 +202,8 @@ namespace ElAmigosChecker
                     {
                         return new CatalogFetchResult {
                             Items = existing, Source = CatalogSource.NotModified304, Warning = "",
-                            DetailCache = detailCache, SavedAt = savedAt, Etag = etag, LastModified = lastMod
+                            DetailCache = detailCache, RecentUpdates = recentUpdates,
+                            SavedAt = savedAt, Etag = etag, LastModified = lastMod
                         };
                     }
                     string newEtag = resp.Headers["ETag"] ?? "";
@@ -211,18 +216,20 @@ namespace ElAmigosChecker
                     List<CatalogEntry> parsed = ParseHtml(html, siteUrl);
                     if (parsed.Count == 0)
                     {
-                        CatalogFetchResult fb = Fallback(existing, savedAt, etag, lastMod, detailCache);
+                        CatalogFetchResult fb = Fallback(existing, savedAt, etag, lastMod, detailCache, recentUpdates);
                         fb.Warning = string.IsNullOrEmpty(fb.Warning)
                             ? "Empty catalog response (kept cache)"
                             : (fb.Warning + " (empty response)");
                         return fb;
                     }
                     Dictionary<string, DetailCacheEntry> prunedDetails = PruneDetailCache(detailCache, parsed);
+                    Dictionary<string, RecentUpdateEntry> nextRecent = ComputeRecentUpdates(existing, parsed, recentUpdates, DateTime.UtcNow);
                     string newSavedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
-                    WriteCacheFile(appDir, parsed, newEtag, newLm, newSavedAt, prunedDetails);
+                    WriteCacheFile(appDir, parsed, newEtag, newLm, newSavedAt, prunedDetails, nextRecent);
                     return new CatalogFetchResult {
                         Items = parsed, Source = CatalogSource.Online, Warning = "",
-                        DetailCache = prunedDetails, SavedAt = newSavedAt, Etag = newEtag, LastModified = newLm
+                        DetailCache = prunedDetails, RecentUpdates = nextRecent,
+                        SavedAt = newSavedAt, Etag = newEtag, LastModified = newLm
                     };
                 }
             }
@@ -233,18 +240,19 @@ namespace ElAmigosChecker
                 {
                     return new CatalogFetchResult {
                         Items = existing, Source = CatalogSource.NotModified304, Warning = "",
-                        DetailCache = detailCache, SavedAt = savedAt, Etag = etag, LastModified = lastMod
+                        DetailCache = detailCache, RecentUpdates = recentUpdates,
+                        SavedAt = savedAt, Etag = etag, LastModified = lastMod
                     };
                 }
-                return Fallback(existing, savedAt, etag, lastMod, detailCache);
+                return Fallback(existing, savedAt, etag, lastMod, detailCache, recentUpdates);
             }
             catch
             {
-                return Fallback(existing, savedAt, etag, lastMod, detailCache);
+                return Fallback(existing, savedAt, etag, lastMod, detailCache, recentUpdates);
             }
         }
 
-        private static CatalogFetchResult Fallback(List<CatalogEntry> existing, string savedAt, string etag, string lastMod, Dictionary<string, DetailCacheEntry> detailCache)
+        private static CatalogFetchResult Fallback(List<CatalogEntry> existing, string savedAt, string etag, string lastMod, Dictionary<string, DetailCacheEntry> detailCache, Dictionary<string, RecentUpdateEntry> recentUpdates)
         {
             if (existing != null && existing.Count > 0)
             {
@@ -253,6 +261,7 @@ namespace ElAmigosChecker
                     Source = CatalogSource.Cache,
                     Warning = string.IsNullOrEmpty(savedAt) ? "Offline (cache)" : ("Offline (cache " + savedAt + ")"),
                     DetailCache = detailCache ?? new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase),
+                    RecentUpdates = recentUpdates ?? new Dictionary<string, RecentUpdateEntry>(StringComparer.OrdinalIgnoreCase),
                     SavedAt = savedAt ?? "",
                     Etag = etag ?? "",
                     LastModified = lastMod ?? ""
@@ -263,10 +272,90 @@ namespace ElAmigosChecker
                 Source = CatalogSource.Offline,
                 Warning = "Offline",
                 DetailCache = detailCache ?? new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase),
+                RecentUpdates = recentUpdates ?? new Dictionary<string, RecentUpdateEntry>(StringComparer.OrdinalIgnoreCase),
                 SavedAt = "",
                 Etag = "",
                 LastModified = ""
             };
+        }
+
+        public static Dictionary<string, RecentUpdateEntry> ComputeRecentUpdates(
+            List<CatalogEntry> previousItems,
+            List<CatalogEntry> newItems,
+            Dictionary<string, RecentUpdateEntry> existingRecent,
+            DateTime nowUtc)
+        {
+            var next = new Dictionary<string, RecentUpdateEntry>(StringComparer.OrdinalIgnoreCase);
+            if (newItems == null || newItems.Count == 0) return next;
+
+            var newVerByUrl = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (CatalogEntry ce in newItems)
+            {
+                if (string.IsNullOrEmpty(ce.Url)) continue;
+                string cur;
+                if (!newVerByUrl.TryGetValue(ce.Url, out cur)
+                    || (!string.IsNullOrEmpty(ce.Version) && (string.IsNullOrEmpty(cur) || VersionEngine.Compare(ce.Version, cur) > 0)))
+                {
+                    newVerByUrl[ce.Url] = ce.Version ?? "";
+                }
+            }
+
+            // Retain unexpired existing badges while version still matches
+            if (existingRecent != null)
+            {
+                foreach (var kv in existingRecent)
+                {
+                    if (kv.Value == null) continue;
+                    DateTime dt;
+                    if (!DateTime.TryParse(kv.Value.DetectedAtUtc, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out dt))
+                        continue;
+                    if ((nowUtc - dt) > TimeSpan.FromHours(48)) continue;
+                    string curNew;
+                    if (newVerByUrl.TryGetValue(kv.Key, out curNew)
+                        && !string.IsNullOrEmpty(curNew)
+                        && string.Equals(curNew, kv.Value.NewVersion ?? "", StringComparison.OrdinalIgnoreCase))
+                    {
+                        next[kv.Key] = kv.Value;
+                    }
+                }
+            }
+
+            if (previousItems == null || previousItems.Count == 0) return next;
+
+            var oldVerByUrl = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (CatalogEntry ce in previousItems)
+            {
+                if (string.IsNullOrEmpty(ce.Url)) continue;
+                string cur;
+                if (!oldVerByUrl.TryGetValue(ce.Url, out cur)
+                    || (!string.IsNullOrEmpty(ce.Version) && (string.IsNullOrEmpty(cur) || VersionEngine.Compare(ce.Version, cur) > 0)))
+                {
+                    oldVerByUrl[ce.Url] = ce.Version ?? "";
+                }
+            }
+
+            foreach (var kv in newVerByUrl)
+            {
+                string url = kv.Key;
+                string newVer = kv.Value;
+                if (string.IsNullOrEmpty(newVer)) continue;
+                string oldVer;
+                if (!oldVerByUrl.TryGetValue(url, out oldVer)) continue;
+                if (string.Equals(newVer, oldVer, StringComparison.OrdinalIgnoreCase)) continue;
+
+                bool isBump = string.IsNullOrEmpty(oldVer)
+                    || VersionEngine.IsIncompatibleFormat(newVer, oldVer)
+                    || VersionEngine.Compare(newVer, oldVer) > 0;
+                if (isBump)
+                {
+                    next[url] = new RecentUpdateEntry {
+                        PrevVersion = oldVer ?? "",
+                        NewVersion = newVer,
+                        DetectedAtUtc = nowUtc.ToString("o", CultureInfo.InvariantCulture)
+                    };
+                }
+            }
+            return next;
         }
 
         private static Dictionary<string, DetailCacheEntry> PruneDetailCache(Dictionary<string, DetailCacheEntry> oldCache, List<CatalogEntry> items)
@@ -289,7 +378,7 @@ namespace ElAmigosChecker
         {
             if (catRes == null || catRes.Items == null || catRes.Items.Count == 0) return;
             string savedAt = string.IsNullOrEmpty(catRes.SavedAt) ? DateTime.Now.ToString("dd/MM/yyyy HH:mm") : catRes.SavedAt;
-            WriteCacheFile(appDir, catRes.Items, catRes.Etag, catRes.LastModified, savedAt, catRes.DetailCache);
+            WriteCacheFile(appDir, catRes.Items, catRes.Etag, catRes.LastModified, savedAt, catRes.DetailCache, catRes.RecentUpdates);
         }
 
         private static List<CatalogEntry> ReadCacheFile(
@@ -298,10 +387,12 @@ namespace ElAmigosChecker
             out string etag,
             out string lastMod,
             out bool needsSchemaRefresh,
-            out Dictionary<string, DetailCacheEntry> detailCache)
+            out Dictionary<string, DetailCacheEntry> detailCache,
+            out Dictionary<string, RecentUpdateEntry> recentUpdates)
         {
             savedAt = ""; etag = ""; lastMod = ""; needsSchemaRefresh = true;
             detailCache = new Dictionary<string, DetailCacheEntry>(StringComparer.OrdinalIgnoreCase);
+            recentUpdates = new Dictionary<string, RecentUpdateEntry>(StringComparer.OrdinalIgnoreCase);
             string p = Path.Combine(appDir, "site_cache.json");
             if (!File.Exists(p)) return null;
             try
@@ -350,6 +441,30 @@ namespace ElAmigosChecker
                     }
                 }
 
+                if (root.ContainsKey("recent_updates"))
+                {
+                    var ruMap = root["recent_updates"] as Dictionary<string, object>;
+                    if (ruMap != null)
+                    {
+                        DateTime nowUtc = DateTime.UtcNow;
+                        foreach (var kv in ruMap)
+                        {
+                            var d = kv.Value as Dictionary<string, object>;
+                            if (d == null) continue;
+                            string det = GetStr(d, "detected_at", "DetectedAtUtc");
+                            DateTime dt;
+                            if (!DateTime.TryParse(det, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out dt))
+                                continue;
+                            if ((nowUtc - dt) > TimeSpan.FromHours(48)) continue;
+                            recentUpdates[kv.Key] = new RecentUpdateEntry {
+                                PrevVersion = GetStr(d, "prev", "PrevVersion"),
+                                NewVersion = GetStr(d, "ver", "NewVersion"),
+                                DetectedAtUtc = det
+                            };
+                        }
+                    }
+                }
+
                 object itemsObj = root.ContainsKey("items") ? root["items"] : (root.ContainsKey("Items") ? root["Items"] : null);
                 IEnumerable arr = itemsObj as IEnumerable;
                 if (arr == null) return null;
@@ -387,7 +502,14 @@ namespace ElAmigosChecker
             return "";
         }
 
-        private static void WriteCacheFile(string appDir, List<CatalogEntry> items, string etag, string lastMod, string savedAt, Dictionary<string, DetailCacheEntry> detailCache)
+        private static void WriteCacheFile(
+            string appDir,
+            List<CatalogEntry> items,
+            string etag,
+            string lastMod,
+            string savedAt,
+            Dictionary<string, DetailCacheEntry> detailCache,
+            Dictionary<string, RecentUpdateEntry> recentUpdates)
         {
             string target = Path.Combine(appDir, "site_cache.json");
             string tmp = target + ".tmp";
@@ -426,6 +548,20 @@ namespace ElAmigosChecker
                     }
                 }
                 root["detail_cache"] = dcOut;
+                var ruOut = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                if (recentUpdates != null)
+                {
+                    foreach (var kv in recentUpdates)
+                    {
+                        if (kv.Value == null) continue;
+                        var rd = new Dictionary<string, object>();
+                        rd["prev"] = kv.Value.PrevVersion ?? "";
+                        rd["ver"] = kv.Value.NewVersion ?? "";
+                        rd["detected_at"] = kv.Value.DetectedAtUtc ?? "";
+                        ruOut[kv.Key] = rd;
+                    }
+                }
+                root["recent_updates"] = ruOut;
                 JavaScriptSerializer jss = new JavaScriptSerializer();
                 jss.MaxJsonLength = int.MaxValue;
                 File.WriteAllText(tmp, jss.Serialize(root), new UTF8Encoding(false));

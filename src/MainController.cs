@@ -49,6 +49,8 @@ namespace ElAmigosChecker
         private string _configLoadWarning = "";
         private ScanOutput _lastScan;
         private string _lastCheckTime = "";
+        private AppUpdateInfo _pendingAppUpdate;
+        private bool _isUpdatingApp = false;
 
         private Button btnWinMin, btnWinMax, btnWinClose;
         private Border bdRoot;
@@ -58,7 +60,7 @@ namespace ElAmigosChecker
         private ProgressBar pbLoading;
         private TextBox txtSearch;
         private Button btnClearSearch, pillAll, pillDownload, pillReadyI, pillVerify, pillOk;
-        private Button btnPaths, btnAddApp, btnHidden, btnUpdateAllReg, btnRefresh, btnExport, btnLang;
+        private Button btnAppUpdate, btnPaths, btnAddApp, btnHidden, btnUpdateAllReg, btnRefresh, btnExport, btnLang;
         private Button btnDetails, btnOpenSite, btnOpenG, btnOpenI, btnMatchSite, btnSetVerG, btnUpdateReg, btnRemoveApp;
         private DataGrid dgGames;
         private Border bdCopies;
@@ -150,6 +152,7 @@ namespace ElAmigosChecker
             pillReadyI = Find<Button>("pillReadyI");
             pillVerify = Find<Button>("pillVerify");
             pillOk = Find<Button>("pillOk");
+            btnAppUpdate = Find<Button>("btnAppUpdate");
             btnPaths = Find<Button>("btnPaths");
             btnAddApp = Find<Button>("btnAddApp");
             btnHidden = Find<Button>("btnHidden");
@@ -268,6 +271,7 @@ namespace ElAmigosChecker
                 ApplyLanguage(next);
             };
 
+            btnAppUpdate.Click += delegate { PerformAppUpdate(); };
             btnPaths.Click += delegate {
                 if (ShowPathsDialog()) ReloadCacheAndRefreshOnline();
             };
@@ -324,7 +328,66 @@ namespace ElAmigosChecker
                 }
                 // Instant cache-first load (< 30 ms), followed immediately by background ETag check!
                 ReloadCacheAndRefreshOnline();
+                CheckAppUpdateAsync();
             };
+        }
+
+        private void CheckAppUpdateAsync()
+        {
+            Task.Run(delegate {
+                return AppUpdater.CheckForUpdate();
+            }).ContinueWith(delegate(Task<AppUpdateInfo> t) {
+                if (t.IsFaulted || t.Result == null) return;
+                if (_win.Dispatcher.HasShutdownStarted || _win.Dispatcher.HasShutdownFinished) return;
+                _win.Dispatcher.BeginInvoke(new Action(delegate {
+                    _pendingAppUpdate = t.Result;
+                    btnAppUpdate.Content = string.Format(_T["BtnAppUpdate"], _pendingAppUpdate.Version);
+                    btnAppUpdate.ToolTip = _pendingAppUpdate.ReleaseUrl;
+                    btnAppUpdate.Visibility = Visibility.Visible;
+                }));
+            });
+        }
+
+        private void PerformAppUpdate()
+        {
+            if (_pendingAppUpdate == null || _isUpdatingApp) return;
+            string curVer = AppUpdater.FormatVersion(AppUpdater.CurrentVersion());
+            string msg = string.Format(_T["MsgConfirmAppUpdate"], _pendingAppUpdate.Version, curVer);
+            if (MessageBox.Show(msg, "ElAmigos Checker", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            _isUpdatingApp = true;
+            btnAppUpdate.IsEnabled = false;
+            btnAppUpdate.Content = _T["BtnAppUpdating"];
+            AppUpdateInfo info = _pendingAppUpdate;
+            string exePath = Assembly.GetExecutingAssembly().Location;
+
+            Task.Run(delegate {
+                AppUpdater.DownloadAndApplyUpdate(info, exePath);
+            }).ContinueWith(delegate(Task t) {
+                if (_win.Dispatcher.HasShutdownStarted || _win.Dispatcher.HasShutdownFinished) return;
+                _win.Dispatcher.BeginInvoke(new Action(delegate {
+                    if (t.IsFaulted)
+                    {
+                        _isUpdatingApp = false;
+                        btnAppUpdate.IsEnabled = true;
+                        btnAppUpdate.Content = string.Format(_T["BtnAppUpdate"], info.Version);
+                        string err = t.Exception != null && t.Exception.InnerException != null
+                            ? t.Exception.InnerException.Message
+                            : (t.Exception != null ? t.Exception.Message : "Unknown error");
+                        if (MessageBox.Show(string.Format(_T["MsgAppUpdateFail"], err), _T["MsgError"], MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+                            OpenSafeUrl(info.ReleaseUrl);
+                        return;
+                    }
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(exePath) { UseShellExecute = true });
+                    }
+                    catch { }
+                    if (Application.Current != null) Application.Current.Shutdown();
+                    else _win.Close();
+                }));
+            });
         }
 
         private void ReloadCacheAndRefreshOnline()
@@ -416,7 +479,17 @@ namespace ElAmigosChecker
             _lastCheckTime = DateTime.Now.ToString("HH:mm:ss");
             _allRows = scan.Rows;
             foreach (GameRow r in _allRows)
+            {
                 r.Stato = I18n.StatusLabel(r.Code, _lang);
+                if (r.IsNewRelease)
+                {
+                    r.NewBadgeText = _T["BadgeNew"];
+                    string cleanVer = CleanSortVer(r.Online);
+                    r.OnlineTooltip = string.IsNullOrEmpty(r.PrevOnlineVer)
+                        ? string.Format(_T["OnlineNewTagTip"], cleanVer)
+                        : string.Format(_T["OnlineNewTip"], r.PrevOnlineVer, cleanVer);
+                }
+            }
             if (scan.Catalog != null && scan.Catalog.Count > 0) _catalog = scan.Catalog;
 
             UpdatePillCounts();
@@ -446,6 +519,8 @@ namespace ElAmigosChecker
                 List<string> parts = new List<string>();
                 parts.Add(_T["LastCheck"] + ": " + _lastCheckTime);
                 parts.Add(_catalog.Count + " " + _T["CatalogTitles"]);
+                int newCnt = _allRows.Count(r => r.IsNewRelease);
+                if (newCnt > 0) parts.Add(newCnt + " " + _T["SummaryNewUpdates"]);
                 if (_lastScan.Source == CatalogSource.NotModified304) parts.Add(_T["Cached304"]);
                 foreach (string w in _lastScan.Warnings) parts.Add(w);
                 txtSummary.Text = string.Join("   •   ", parts);
@@ -458,6 +533,8 @@ namespace ElAmigosChecker
             _T = I18n.Get(lang);
 
             btnPaths.Content = _T["BtnPaths"];
+            if (_pendingAppUpdate != null)
+                btnAppUpdate.Content = _isUpdatingApp ? _T["BtnAppUpdating"] : string.Format(_T["BtnAppUpdate"], _pendingAppUpdate.Version);
             btnAddApp.Content = _T["BtnAdd"];
             btnHidden.Content = _T["BtnHidden"];
             btnRefresh.Content = _T["BtnRefresh"];
@@ -496,7 +573,17 @@ namespace ElAmigosChecker
             btnWinClose.ToolTip = _T["WinClose"];
 
             foreach (GameRow r in _allRows)
+            {
                 r.Stato = I18n.StatusLabel(r.Code, _lang);
+                if (r.IsNewRelease)
+                {
+                    r.NewBadgeText = _T["BadgeNew"];
+                    string cleanVer = CleanSortVer(r.Online);
+                    r.OnlineTooltip = string.IsNullOrEmpty(r.PrevOnlineVer)
+                        ? string.Format(_T["OnlineNewTagTip"], cleanVer)
+                        : string.Format(_T["OnlineNewTip"], r.PrevOnlineVer, cleanVer);
+                }
+            }
 
             UpdatePillCounts();
             UpdateSummaryText();

@@ -128,7 +128,15 @@ namespace ElAmigosChecker
                     { "WinMaximize", "Ingrandisci" },
                     { "WinRestore", "Ripristina" },
                     { "WinClose", "Chiudi" },
-                    { "CsvHeader", "Gioco,Installata,Registro,Installer,Online,Stato,PercorsiInstallazione,PercorsoInstaller,Url" }
+                    { "CsvHeader", "Gioco,Installata,Registro,Installer,Online,Stato,PercorsiInstallazione,PercorsoInstaller,Url" },
+                    { "BadgeNew", "NUOVO" },
+                    { "OnlineNewTip", "Aggiornato di recente: {0} -> {1}" },
+                    { "OnlineNewTagTip", "Nuovo tag versione rilevato: {0}" },
+                    { "SummaryNewUpdates", "nuovi update" },
+                    { "BtnAppUpdate", "Aggiorna a v{0}" },
+                    { "BtnAppUpdating", "Aggiornamento..." },
+                    { "MsgConfirmAppUpdate", "È disponibile ElAmigosChecker v{0} (versione attuale: v{1}).\n\nScaricare e aggiornare automaticamente l'applicazione adesso?" },
+                    { "MsgAppUpdateFail", "Aggiornamento automatico non riuscito:\n{0}\n\nAprire la pagina GitHub Releases nel browser?" }
                 };
             }
 
@@ -217,7 +225,15 @@ namespace ElAmigosChecker
                 { "WinMaximize", "Maximize" },
                 { "WinRestore", "Restore" },
                 { "WinClose", "Close" },
-                { "CsvHeader", "Game,Installed,Registry,Installer,Online,Status,InstallPaths,InstallerPath,Url" }
+                { "CsvHeader", "Game,Installed,Registry,Installer,Online,Status,InstallPaths,InstallerPath,Url" },
+                { "BadgeNew", "NEW" },
+                { "OnlineNewTip", "Recently updated: {0} -> {1}" },
+                { "OnlineNewTagTip", "New version tag detected: {0}" },
+                { "SummaryNewUpdates", "new updates" },
+                { "BtnAppUpdate", "Update to v{0}" },
+                { "BtnAppUpdating", "Updating..." },
+                { "MsgConfirmAppUpdate", "ElAmigosChecker v{0} is available (current: v{1}).\n\nDownload and update the app automatically now?" },
+                { "MsgAppUpdateFail", "Automatic update failed:\n{0}\n\nOpen the GitHub Releases page in your browser?" }
             };
         }
 
