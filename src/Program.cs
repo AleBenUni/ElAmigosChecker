@@ -341,6 +341,29 @@ namespace ElAmigosChecker
                 string draftJson = relJson.Replace("\"draft\":false", "\"draft\":true");
                 Assert(AppUpdater.ParseLatestReleaseJson(draftJson, new Version(1, 0, 0, 0)) == null, "AppUpdater skips draft release");
 
+                // 12b. AppUpdater SHA-256 extraction & verification
+                string sampleSha = "a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef1234567890abcdef";
+                string notesWithSha = "- Fix vari\n\n---\n**SHA-256 (`ElAmigosChecker.exe`):** `" + sampleSha.ToUpperInvariant() + "`";
+                Assert(AppUpdater.ExtractExpectedSha256(notesWithSha) == sampleSha, "AppUpdater extracts lowercase SHA-256 from release notes");
+                Assert(AppUpdater.ExtractExpectedSha256("SHA256: " + sampleSha) == sampleSha, "AppUpdater extracts SHA-256 from plain format");
+                Assert(AppUpdater.ExtractExpectedSha256("Release notes without checksum") == "", "AppUpdater returns empty when notes have no SHA-256");
+
+                string shaTmpFile = Path.Combine(Path.GetTempPath(), "ElAmigosChecker_ShaTest_" + Guid.NewGuid().ToString("N") + ".bin");
+                try
+                {
+                    File.WriteAllText(shaTmpFile, "ElAmigosChecker-SHA256-Test", new UTF8Encoding(false));
+                    string realHash = AppUpdater.ComputeFileSha256(shaTmpFile);
+                    AppUpdater.VerifyFileSha256(shaTmpFile, realHash);
+                    Assert(realHash.Length == 64, "AppUpdater VerifyFileSha256 passes on matching hash");
+
+                    bool shaMismatchThrown = false;
+                    string wrongHash = new string(realHash[0] == '0' ? '1' : '0', 64);
+                    try { AppUpdater.VerifyFileSha256(shaTmpFile, wrongHash); }
+                    catch (InvalidDataException) { shaMismatchThrown = true; }
+                    Assert(shaMismatchThrown, "AppUpdater VerifyFileSha256 throws InvalidDataException on mismatch");
+                }
+                finally { try { if (File.Exists(shaTmpFile)) File.Delete(shaTmpFile); } catch { } }
+
                 // 13. Auto-inherit new DefaultIgnoreFolders on existing apps.json
                 string igTmp = Path.Combine(Path.GetTempPath(), "ElAmigosChecker_IgTest_" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(igTmp);

@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 namespace ElAmigosChecker
@@ -21,6 +23,35 @@ namespace ElAmigosChecker
     public static class AppUpdater
     {
         public const string LatestReleaseApiUrl = "https://api.github.com/repos/AleBenUni/ElAmigosChecker/releases/latest";
+        private static readonly Regex RxSha256 = new Regex(
+            @"SHA-?256\s*(?:\(\s*`?ElAmigosChecker\.exe`?\s*\))?\s*\*{0,2}\s*[:=]\s*\*{0,2}\s*`?([0-9a-fA-F]{64})`?(?![0-9a-fA-F])",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        public static string ExtractExpectedSha256(string notes)
+        {
+            if (string.IsNullOrWhiteSpace(notes)) return "";
+            Match m = RxSha256.Match(notes);
+            return m.Success ? m.Groups[1].Value.ToLowerInvariant() : "";
+        }
+
+        public static string ComputeFileSha256(string filePath)
+        {
+            using (SHA256 sha = SHA256.Create())
+            using (FileStream fs = File.OpenRead(filePath))
+            {
+                byte[] hash = sha.ComputeHash(fs);
+                return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
+        public static void VerifyFileSha256(string filePath, string expectedSha256)
+        {
+            if (string.IsNullOrWhiteSpace(expectedSha256)) return;
+            string expected = expectedSha256.Trim().ToLowerInvariant();
+            string actual = ComputeFileSha256(filePath);
+            if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("SHA-256 mismatch for downloaded update (expected " + expected + ", got " + actual + ").");
+        }
 
         public static Version CurrentVersion()
         {
@@ -192,6 +223,10 @@ namespace ElAmigosChecker
                     if (fs.Read(magic, 0, 2) != 2 || magic[0] != 0x4D || magic[1] != 0x5A)
                         throw new InvalidDataException("Downloaded file is not a valid Windows executable.");
                 }
+
+                string expectedSha = ExtractExpectedSha256(info.Notes);
+                if (!string.IsNullOrEmpty(expectedSha))
+                    VerifyFileSha256(tmpPath, expectedSha);
 
                 try { if (File.Exists(oldPath)) File.Delete(oldPath); } catch { }
 

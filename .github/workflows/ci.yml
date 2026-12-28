@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile ElAmigosChecker.exe (C# + WPF .NET 4.8)
+        run: cmd.exe /c build.cmd
+      - name: Run self-tests
+        shell: pwsh
+        run: |
+          $out = .\ElAmigosChecker.exe --self-test | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

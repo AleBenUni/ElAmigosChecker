@@ -18,7 +18,9 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.tag || github.ref }}
       - name: Compile ElAmigosChecker.exe (C# + WPF .NET 4.8)
         run: cmd.exe /c build.cmd
       - name: Run self-tests

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.1]
+
+- Aggiunta verifica dell'integrità SHA-256 prima di applicare gli aggiornamenti automatici in-app.
+- Aggiunto workflow CI su `main` (compilazione e test automatici su push e pull request) e aggiornata la pipeline di rilascio su `actions/checkout@v7` con checkout esplicito del tag richiesto.
+
 ## [1.2.0]
 
 - Aggiunto controllo automatico di nuove versioni di ElAmigosChecker su GitHub Releases con pulsante di aggiornamento in-app e riavvio automatico.
@@ -49,6 +54,7 @@ Prima release di **ElAmigosChecker**.
 - Cache locale per avvii e verifiche rapidi.
 - Interfaccia bilingue italiano/inglese con tema scuro, filtri, ricerca, app manuali, elementi nascosti ed esportazione CSV.
 
+[1.2.1]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.1.0...v1.1.1

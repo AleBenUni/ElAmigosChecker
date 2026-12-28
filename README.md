@@ -10,7 +10,7 @@ Utility portatile per Windows che confronta app installate, installer e update s
 
 ## Funzionalità principali
 
-- Singolo eseguibile portatile (`ElAmigosChecker.exe`) con interfaccia scura, nessuna installazione richiesta e aggiornamento automatico in-app da GitHub Releases.
+- Singolo eseguibile portatile (`ElAmigosChecker.exe`) con interfaccia scura, nessuna installazione richiesta e aggiornamento automatico in-app da GitHub Releases con verifica SHA-256.
 - Confronto tra versione installata, versione nel Registro, installer/update disponibili e versione online, con badge **`NUOVO`** per gli aggiornamenti usciti di recente.
 - Supporto a più cartelle di installazione e più cartelle di installer, con configurazione separata per PC (`apps.json`).
 - Raggruppamento delle copie duplicate dello stesso gioco in una sola riga espandibile.
@@ -62,7 +62,7 @@ Il comando genera `ElAmigosChecker.exe` nella cartella principale senza creare c
 ElAmigosChecker/
 ├── assets/               # Screenshot dell'interfaccia
 ├── src/                  # Sorgenti C#, manifest e icona dell'app (app.ico)
-├── .github/workflows/    # Automazione build e pubblicazione release
+├── .github/workflows/    # Automazione CI (build e test) e pubblicazione release
 ├── apps.example.json     # Esempio di configurazione iniziale
 ├── build.cmd             # Script di compilazione locale
 ├── CHANGELOG.md          # Storico delle versioni
