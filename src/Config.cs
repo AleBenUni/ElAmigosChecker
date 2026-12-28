@@ -58,7 +58,8 @@ namespace ElAmigosChecker
                 "Steamworks Shared",
                 "WindowsApps",
                 "WpSystem",
-                "XboxGames"
+                "XboxGames",
+                "GameSave"
             };
         }
 

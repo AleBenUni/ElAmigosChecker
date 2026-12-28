@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.1.2]
+
+- Aggiunta `GameSave` (cartella di sistema Xbox / Microsoft Store) alle cartelle ignorate di default.
+
 ## [1.1.1]
 
 - Risolti i falsi abbinamenti tra capitoli diversi della stessa serie (es. giochi con numeri singoli o senza numero di seguito) e aggiunto il riconoscimento tra numeri romani e arabi (es. `II` ↔ `2`, `III` ↔ `3`, `V` ↔ `5`).
@@ -37,6 +41,7 @@ Prima release di **ElAmigosChecker**.
 - Cache locale per avvii e verifiche rapidi.
 - Interfaccia bilingue italiano/inglese con tema scuro, filtri, ricerca, app manuali, elementi nascosti ed esportazione CSV.
 
+[1.1.2]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/AleBenUni/ElAmigosChecker/compare/v1.0.0...v1.0.1
