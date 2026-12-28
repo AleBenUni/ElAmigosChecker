@@ -23,7 +23,7 @@ Utility portatile per Windows che confronta app installate, installer e update s
 
 Non servono installazioni aggiuntive: usa il `.NET Framework 4.8` già incluso in Windows 10 e 11 e l'icona è già integrata nell'eseguibile.
 
-1. Scarica `ElAmigosChecker.exe` dalla pagina **Releases**.
+1. Scarica `ElAmigosChecker.exe` dalla pagina [**Releases**](https://github.com/AleBenUni/ElAmigosChecker/releases/latest).
 2. Avvia `ElAmigosChecker.exe`.
 3. Al primo avvio, apri **Percorsi** e aggiungi le cartelle delle app installate e degli installer.
 

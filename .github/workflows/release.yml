@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional release tag (e.g. v1.0.1). Leave empty for a test build only.'
+        description: 'Optional release tag (e.g. v1.2.1). Leave empty for a test build only.'
         required: false
         default: ''
 
@@ -32,7 +32,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v6
         with:
-          name: ElAmigosChecker-windows-x64
+          name: ElAmigosChecker
           path: ElAmigosChecker.exe
       - name: Extract release notes from CHANGELOG.md & compute SHA-256
         if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''

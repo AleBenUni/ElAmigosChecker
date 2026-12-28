@@ -56,7 +56,7 @@ namespace ElAmigosChecker
         private Border bdRoot;
         private Image imgTitleIcon;
         private ImageSource _appIcon;
-        private TextBlock txtPcBadge, txtSummary, txtSelectedInfo, lblCopiesHeader;
+        private TextBlock txtTitleBar, txtPcBadge, txtSummary, txtSelectedInfo, lblCopiesHeader;
         private ProgressBar pbLoading;
         private TextBox txtSearch;
         private Button btnClearSearch, pillAll, pillDownload, pillReadyI, pillVerify, pillOk;
@@ -139,6 +139,11 @@ namespace ElAmigosChecker
             bdRoot = Find<Border>("bdRoot");
             imgTitleIcon = Find<Image>("imgTitleIcon");
             LoadEmbeddedIcon();
+
+            txtTitleBar = Find<TextBlock>("txtTitleBar");
+            string appTitle = "ElAmigosChecker v" + AppUpdater.FormatVersion(AppUpdater.CurrentVersion());
+            _win.Title = appTitle;
+            if (txtTitleBar != null) txtTitleBar.Text = appTitle;
 
             txtPcBadge = Find<TextBlock>("txtPcBadge");
             txtSummary = Find<TextBlock>("txtSummary");

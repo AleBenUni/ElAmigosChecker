@@ -143,7 +143,7 @@ namespace ElAmigosChecker
             return @"
 <Window xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
         xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml""
-        Title=""ElAmigos Version Checker"" Height=""750"" Width=""1280"" MinHeight=""520"" MinWidth=""760""
+        Title=""ElAmigosChecker"" Height=""750"" Width=""1280"" MinHeight=""520"" MinWidth=""760""
         WindowStartupLocation=""CenterScreen"" Background=""#161622"" Foreground=""#CDD6F4""
         FontFamily=""Segoe UI"" UseLayoutRounding=""True"" SnapsToDevicePixels=""True"">
     <WindowChrome.WindowChrome>
@@ -223,7 +223,7 @@ namespace ElAmigosChecker
         <DockPanel Grid.Row=""0"" Background=""#12121C"" LastChildFill=""False"">
             <StackPanel DockPanel.Dock=""Left"" Orientation=""Horizontal"" VerticalAlignment=""Center"" Margin=""12,0,0,0"">
                 <Image Name=""imgTitleIcon"" Width=""16"" Height=""16"" Margin=""0,0,8,0"" RenderOptions.BitmapScalingMode=""HighQuality""/>
-                <TextBlock Text=""ElAmigos Version Checker"" FontSize=""12"" FontWeight=""SemiBold"" Foreground=""#BAC2DE"" VerticalAlignment=""Center""/>
+                <TextBlock Name=""txtTitleBar"" Text=""ElAmigosChecker"" FontSize=""12"" FontWeight=""SemiBold"" Foreground=""#BAC2DE"" VerticalAlignment=""Center""/>
             </StackPanel>
             <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"">
                 <Button Name=""btnWinMin"" Style=""{StaticResource WinCtrlBtn}"" Content=""&#x2500;"" ToolTip=""Minimize""/>
